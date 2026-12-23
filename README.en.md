@@ -91,3 +91,7 @@ zsh mac-app/build.sh    # reinstall the app; your shelf is kept
 node test/run.mjs       # test the page; needs Node 22, Chrome and python3
 zsh test/app/run.sh     # test the app
 ```
+
+## License
+
+[MIT](LICENSE). You are free to use, modify and distribute it, as long as you keep the copyright notice.

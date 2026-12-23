@@ -61,3 +61,7 @@ zsh mac-app/build.sh    # 重装应用，书架不会丢
 node test/run.mjs       # 测网页，需要 Node 22、Chrome 和 python3
 zsh test/app/run.sh     # 测应用
 ```
+
+## 许可证
+
+[MIT](LICENSE)：可以自由使用、修改和分发，保留版权声明就行。
