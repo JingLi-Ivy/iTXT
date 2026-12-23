@@ -52,6 +52,9 @@ The app has been tested on macOS 14. The app and the browser version each keep t
 | S | Open or close the settings |
 | ⌘F | Search the book |
 | ⌘O | Open a file |
+| ⌥Space | Hide iTXT or bring it back, from any app. Mac app only, and iTXT has to be running |
+
+If ⌥Space clashes with another app, you can turn it off in the iTXT menu in the menu bar (用 ⌥空格 隐藏或呼出).
 
 ## What the labels mean
 

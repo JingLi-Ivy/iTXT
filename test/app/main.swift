@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import WebKit
 // 测试版入口，由 run.sh 编译：同一个 App 类，窗口放在屏幕外；文件打开完后跑一段页面脚本（-js），结果写进文件（-out），再按正常流程退出或关窗口（-end）
 final class Off: NSWindow { override func constrainFrameRect(_ r: NSRect, to s: NSScreen?) -> NSRect { r } }
@@ -15,6 +16,9 @@ final class TestApp: App {
   }
   override func makeWindow() -> NSWindow { let w = super.makeWindow(); object_setClass(w, Off.self); w.setFrame(NSRect(x: -6000, y: -6000, width: 1240, height: 888), display: false); return w }
   override func show() { window.orderFrontRegardless(); window.makeFirstResponder(web) }
+  override var hotMods: Int { controlKey | optionKey | shiftKey | cmdKey }                // 换一个组合键，不和正式版抢 ⌥空格
+  override var front: Bool { !NSApp.isHidden }                                            // 测试时不抢焦点，所以不看是不是当前应用
+  func hotPress() { var e: EventRef?; CreateEvent(nil, OSType(kEventClassKeyboard), UInt32(kEventHotKeyPressed), 0, 0, &e); SendEventToEventTarget(e, GetApplicationEventTarget()); ReleaseEvent(e) }   // 和系统发来的是同一种事件
   override func reveal() { super.reveal(); if loaded, !busy, queue.isEmpty, !ran { ran = true; run() } }
   func texts(_ v: NSView) -> [String] { (v as? NSTextField).map { [$0.stringValue] } ?? v.subviews.flatMap(texts) }
   func finish(_ s0: String) {
@@ -69,6 +73,13 @@ final class TestApp: App {
         _ = await js("const a = __a, z = __lines(), d = \(dir), f = d > 0 ? z.i : z.j, k = a.s.findIndex((_, n) => [0, 1, 2].every(x => a.s[n + x * d] === z.s[f + x * d])); __lost.push(k < 0 ? '?' : d > 0 ? k - a.j - 1 : a.i - k - 1); return ''")
       }
       let lost = await js("return __lost.join(' ')"); ok("空格往下、往回各翻 5 屏不漏行", lost.split(separator: " ").allSatisfy { Int($0).map { $0 <= 0 && $0 >= -2 } ?? false }, "每次漏掉的行数（负数是重复）：\(lost)")
+      // 隐藏和呼出
+      let sw = NSApp.mainMenu!.items[0].submenu!.items.first { $0.action == #selector(flip(_:)) }!; _ = validateMenuItem(sw); ok("快捷键登记成功，菜单里打着勾", hot != nil && sw.state == .on, sw.title)
+      let y0 = await js("return String(Math.round(scrollY))"); hotPress(); await nap(600); let gone = NSApp.isHidden && !window.isVisible, h3 = await js("return String(document.hidden)"); ok("按一下就隐藏，页面也知道（会记下位置）", gone && h3 == "true", "应用隐藏 \(gone)，页面 \(h3)")
+      hotPress(); await nap(600); let y1 = await js("return Math.round(scrollY) + ' ' + document.hidden"); ok("再按一下就回来，还在原来那一行", !NSApp.isHidden && window.isVisible && y1 == y0 + " false", "\(y0) → \(y1)")
+      key(" ", 49, []); await nap(500); let y2 = await js("return String(Math.round(scrollY))"); ok("回来以后空格照常翻页", (Int(y2) ?? 0) > (Int(y0) ?? 0) + 300, "\(y0) → \(y2)")
+      let off = NSApp.sendAction(sw.action!, to: nil, from: sw); _ = validateMenuItem(sw); let was = (hot == nil, sw.state == .off, UserDefaults.standard.object(forKey: "hotkey") as? Bool == false)
+      NSApp.sendAction(sw.action!, to: nil, from: sw); _ = validateMenuItem(sw); ok("菜单里能关掉、再打开，而且记得住", off && was == (true, true, true) && hot != nil && sw.state == .on && UserDefaults.standard.object(forKey: "hotkey") as? Bool == true)
       // 真实的滚轮事件：上下各滚一段，看文字移动量和滚轮量是否一致
       for (name, dy) in [("往下", Int32(-60)), ("往上", Int32(60))] {
         let r = await js("window.__e=[...document.querySelectorAll('#text section>*')].find(x=>x.getBoundingClientRect().top>\(dy < 0 ? 500 : 100)); window.__y=__e.getBoundingClientRect().top; window.__s=scrollY; window.__gap=0; window.__stop=0; (function t(){let y=57,last=57,max=0;for(const e of document.querySelectorAll('#text section>*')){const r=e.getBoundingClientRect();if(r.bottom<57||r.top>innerHeight)continue;max=Math.max(max,r.top-last);last=r.bottom}window.__gap=Math.max(__gap,max,innerHeight-last);window.__stop||requestAnimationFrame(t)})(); return ''"); _ = r

@@ -3,6 +3,7 @@
 // 应用标识 local.txtreader 和协议名 txtreader 不要改：数据是按它们存的，改了书架就空了。
 // 改完运行同目录的 build.sh，会重新生成并装进“应用程序”。
 import AppKit
+import Carbon.HIToolbox
 import UniformTypeIdentifiers
 import WebKit
 
@@ -37,7 +38,7 @@ class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, WKNavigationDe
       web.observe(\.underPageBackgroundColor) { [weak self] w, _ in if self?.loaded == true { self?.tint(w.underPageBackgroundColor) } },
       NSApp.observe(\.effectiveAppearance, options: .initial) { [weak self] a, _ in self?.web.appearance = a.effectiveAppearance },   // 页面跟随系统深浅色，不受标题栏颜色影响
     ]
-    load(); show()
+    load(); show(); hotkey()
   }
 
   func load() {
@@ -96,6 +97,29 @@ class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, WKNavigationDe
       let t = v as? String ?? ""
       self.reading = !t.isEmpty; self.window.title = t.isEmpty ? self.name : t
     }
+  }
+
+  // MARK: ⌥空格 隐藏或呼出
+
+  // 在哪个软件里按都有效，iTXT 要开着。用系统的快捷键登记接口，不需要“辅助功能”权限。
+  // 不用 ⌃空格：系统默认拿它切换输入法。
+  var hotMods: Int { optionKey }
+  var hot: EventHotKeyRef?
+  func hotkey() {
+    var kind = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+    InstallEventHandler(GetApplicationEventTarget(), { _, _, me in Unmanaged<App>.fromOpaque(me!).takeUnretainedValue().toggle(); return noErr }, 1, &kind, Unmanaged.passUnretained(self).toOpaque(), nil)
+    if UserDefaults.standard.object(forKey: "hotkey") as? Bool ?? true { listen(true) }
+  }
+  func listen(_ on: Bool) {
+    if let h = hot { UnregisterEventHotKey(h); hot = nil }
+    if on { RegisterEventHotKey(UInt32(kVK_Space), UInt32(hotMods), EventHotKeyID(signature: 0x69545854, id: 1), GetApplicationEventTarget(), 0, &hot) }
+  }
+  @objc func flip(_ s: Any?) { listen(hot == nil); UserDefaults.standard.set(hot != nil, forKey: "hotkey") }      // 菜单里的开关
+  // 开着台前调度时，“最小化”只是把窗口缩到屏幕左边，系统仍说它看得见、没有最小化、应用是激活的；只有“没有窗口在接收键盘”能看出来
+  var front: Bool { NSApp.isActive && NSApp.keyWindow != nil && window.isOnActiveSpace }
+  func toggle() {
+    if front { return NSApp.hide(nil) }                                 // 隐藏后，系统会回到刚才用的软件；页面这时会记下读到的位置
+    NSApp.unhideWithoutActivation(); if window.isMiniaturized { window.deminiaturize(nil) }; show()
   }
 
   // MARK: 打开文件
@@ -212,7 +236,7 @@ class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, WKNavigationDe
     bar.items = [
       sub(name, [item("关于 \(name)", #selector(NSApplication.orderFrontStandardAboutPanel(_:))), .separator(), act("阅读设置…", "set", ","), .separator(),
                  item("隐藏 \(name)", #selector(NSApplication.hide(_:)), "h"), item("隐藏其他", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
-                 item("全部显示", #selector(NSApplication.unhideAllApplications(_:))), .separator(), item("退出 \(name)", #selector(NSApplication.terminate(_:)), "q")]),
+                 item("全部显示", #selector(NSApplication.unhideAllApplications(_:))), item("用 ⌥空格 隐藏或呼出", #selector(flip(_:))), .separator(), item("退出 \(name)", #selector(NSApplication.terminate(_:)), "q")]),
       sub("文件", [item("打开…", #selector(openDocument(_:)), "o"), act("回到书架", "home", "b"), .separator(), item("关闭窗口", #selector(NSWindow.performClose(_:)), "w")]),
       sub("编辑", [item("撤销", Selector(("undo:")), "z"), item("重做", Selector(("redo:")), "z", [.command, .shift]), .separator(),
                  item("剪切", #selector(NSText.cut(_:)), "x"), item("拷贝", #selector(NSText.copy(_:)), "c"), item("粘贴", #selector(NSText.paste(_:)), "v"), item("全选", #selector(NSText.selectAll(_:)), "a"),
@@ -224,7 +248,10 @@ class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, WKNavigationDe
     return bar
   }
   @objc func press(_ s: NSMenuItem) { web.evaluateJavaScript("document.querySelector('[data-do=\(s.representedObject as! String)]').click()") }
-  func validateMenuItem(_ i: NSMenuItem) -> Bool { i.action != #selector(press(_:)) || reading || i.representedObject as? String == "help" }
+  func validateMenuItem(_ i: NSMenuItem) -> Bool {
+    if i.action == #selector(flip(_:)) { i.state = hot == nil ? .off : .on }
+    return i.action != #selector(press(_:)) || reading || i.representedObject as? String == "help"
+  }
 }
 
 // 启动
