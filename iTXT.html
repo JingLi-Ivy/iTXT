@@ -1,0 +1,990 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>iTXT</title>
+<meta name="description" content="打开即用的 TXT 阅读器：自动识别编码和目录，字体、字号、行距、背景都能调，记住读到哪一行。文件只在本机处理。">
+<meta name="claude:search" content="iTXT, a TXT e-book reader in Chinese. Open or drop plain-text files; it detects the encoding, builds a clickable chapter list, remembers a shelf of books and the reading position, and searches the full text. Separate Chinese and English fonts and sizes, line spacing, column width and background colour. The shelf looks like an indigo thread-bound Chinese book. Also called: txt reader, novel reader, ebook reader, TXT 阅读器, 小说阅读器, 电子书.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2032%2032'%3E%3Crect%20x%3D'4'%20y%3D'1'%20width%3D'24'%20height%3D'30'%20rx%3D'1.5'%20fill%3D'%231f3c50'%2F%3E%3Crect%20x%3D'7'%20y%3D'4'%20width%3D'7'%20height%3D'18'%20fill%3D'%23f4f0e5'%2F%3E%3Cpath%20d%3D'M9%207h3M9%2010h3M9%2013h3'%20stroke%3D'%231c1a17'%20stroke-width%3D'1.4'%2F%3E%3Crect%20x%3D'8.8'%20y%3D'16.5'%20width%3D'3.4'%20height%3D'3.4'%20fill%3D'%23b1362b'%2F%3E%3Cpath%20d%3D'M23.5%201v30M23.5%205H28M23.5%2012.4H28M23.5%2019.6H28M23.5%2027H28'%20stroke%3D'%23ece5d3'%20stroke-width%3D'1.1'%20fill%3D'none'%2F%3E%3C%2Fsvg%3E">
+<style>
+:root{--paper:#f5f2ea;--ink:#26241f;--accent:#1c5675;--l:0px;--r:0px;
+  --ui:color-mix(in srgb,var(--paper) 95%,var(--ink));--line:color-mix(in srgb,var(--paper) 84%,var(--ink));--mute:color-mix(in srgb,var(--paper) 22%,var(--ink));
+  --song:"Songti SC","STSong","Source Han Serif SC","SimSun",serif;--kai:"Kaiti SC","STKaiti","KaiTi",serif}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{background:var(--paper);scroll-padding-top:56px;scrollbar-color:color-mix(in srgb,var(--ink) 32%,transparent) transparent}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.6 "PingFang SC",-apple-system,"Microsoft YaHei",sans-serif;overflow-x:clip;overflow-anchor:none}
+button,input,select{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer;text-align:start}
+h1,h2,h3,h4,p,ol,ul{margin:0;padding:0;list-style:none;font-weight:inherit;font-size:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input[type=search],input[type=text],select{width:100%;height:40px;padding:0 12px;border:1px solid var(--line);border-radius:4px;background:var(--paper);-webkit-appearance:none;appearance:none}
+input::placeholder{color:var(--mute);opacity:1}
+.link{color:var(--mute);min-height:32px}.link:hover{color:var(--ink);text-decoration:underline;text-underline-offset:4px}
+
+/* 书架：左边整面是当前这本书的封皮 */
+#home{display:grid;grid-template-columns:minmax(300px,42vw) minmax(0,1fr);min-height:100vh}
+#cover{position:sticky;top:0;height:100vh;overflow:hidden;color:#f3efe3;background:var(--cv) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='360'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9 .035' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .9 -.36'/%3E%3C/filter%3E%3Crect width='360' height='360' filter='url(%23f)' opacity='.17'/%3E%3C/svg%3E");box-shadow:3px 0 14px rgba(0,0,0,.22);transition:background-color .25s}
+#cover::after{content:"";position:absolute;inset:0 0 0 auto;width:clamp(30px,3.6vw,52px);--t:linear-gradient(#ece5d3,#ece5d3);filter:drop-shadow(0 1px 1px rgba(0,0,0,.45));
+  background:var(--t) 0 0/2px 100%,var(--t) 0 7%/100% 2px,var(--t) 0 35.6%/100% 2px,var(--t) 0 64.4%/100% 2px,var(--t) 0 93%/100% 2px;background-repeat:no-repeat}
+.in{position:absolute;inset:0;max-height:1040px}
+.slip{position:absolute;left:12%;top:7%;width:clamp(82px,8.2vw,122px);height:63%;padding:20px 8px 25px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;container-type:size;background:#f4f0e5;color:#1c1a17;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.slip::before{content:"";position:absolute;inset:6px;border:3px solid;outline:1px solid;outline-offset:-7px;pointer-events:none}
+.slip b{flex:0 1 auto;max-height:calc(100cqh - 64px);overflow:hidden;writing-mode:vertical-rl;font:400 clamp(18px,calc(70cqh/var(--n)),54px)/1.25 var(--kai);letter-spacing:.06em}
+.seal{flex:none;writing-mode:vertical-rl;padding:7px 5px 5px;border-radius:3px;background:#b1362b;color:#f8f1e4;font:19px/1.05 "Libian SC","Baoli SC",var(--kai);letter-spacing:.1em}
+.go{position:absolute;left:12%;right:20%;bottom:8%;display:grid;gap:4px}
+.go b{font:700 26px/1.3 var(--song)}.go span{color:#d9d6cb;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#cover:hover .go b{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:7px}
+#cover:focus-visible{outline:3px solid #ece5d3;outline-offset:-10px}
+.desk{padding:clamp(28px,7vh,76px) clamp(20px,6vw,104px) 40px;max-width:900px;display:flex;flex-direction:column}
+.desk header{display:flex;align-items:baseline;justify-content:space-between;gap:16px}
+.desk h1{font:900 clamp(30px,3.1vw,42px)/1.1 var(--song)}
+.open{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin:clamp(22px,4vh,38px) 0 clamp(30px,6vh,58px)}
+.open p{color:var(--mute)}
+.pri{height:48px;padding:0 24px;border-radius:4px;background:var(--accent);color:var(--paper);font-size:16px;font-weight:600}.pri:hover{filter:brightness(1.12)}
+.desk h2{font:700 20px/1.4 var(--song);padding-bottom:10px;border-bottom:2px solid var(--ink)}
+#shelf li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;border-bottom:1px solid var(--line)}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 18px;padding:15px 0;align-items:baseline}
+.row b{font-size:17px;font-weight:500;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.row i,.row span{font-style:normal;color:var(--mute);font-size:14px}.row i{font-variant-numeric:tabular-nums}.row i,.row span:last-child{text-align:end}
+.row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row:hover b,.row:focus-visible b{color:var(--accent)}
+.del{padding:0 0 0 20px;height:44px;color:var(--mute);font-size:14px}.del:hover{color:var(--ink);text-decoration:underline;text-underline-offset:4px}
+#none{padding:22px 0;color:var(--mute)}
+.note{margin-top:auto;padding-top:36px;color:var(--mute);font-size:14px}
+
+/* 阅读 */
+.bar{position:fixed;z-index:3;top:0;left:var(--l);right:var(--r);height:48px;padding:0 clamp(6px,1.4vw,20px);display:grid;grid-template-columns:minmax(max-content,1fr) minmax(0,auto) minmax(max-content,1fr);align-items:center;gap:8px;background:var(--paper);color:var(--mute);transition:opacity .4s}
+.bar>*{display:flex;align-items:center;justify-content:center}.bar>:first-child{justify-content:flex-start}.bar>:last-child{justify-content:flex-end}
+.bar button{height:44px;padding:0 10px;white-space:nowrap}.bar button:hover,.bar button[aria-expanded=true]{color:var(--ink)}
+#now{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:26em}
+#pct{padding:0 8px;font-variant-numeric:tabular-nums}
+.step{font-size:22px;line-height:1}
+body.idle .bar:not(:hover):not(:focus-within){opacity:0}
+main{padding:0 var(--r) 0 var(--l)}
+#gauge,#text{width:min(var(--tw),100% - 2*clamp(18px,4vw,56px));margin:0 auto}
+#text{padding-top:56px;outline:0;font-family:var(--cf);font-size:var(--cs);line-height:var(--L);text-align:var(--jus);text-autospace:normal;overflow-wrap:anywhere}
+#text section{display:flow-root}
+#text p{margin:0 0 var(--ps);text-indent:var(--ind)}
+#text p.cont{text-indent:0}#text .gap{padding-top:var(--L)}
+#text span{font-family:var(--ef);font-size:calc(var(--es)*var(--k,1));line-height:0}
+#text .en{font-family:var(--ef);font-size:calc(var(--es)*var(--k,1));hyphens:auto}#text p.en{line-height:var(--Le)}
+#text h2{--k:1.34;padding:calc(var(--L)*1.4) 0 calc(var(--L)*.75);font-size:calc(var(--cs)*var(--k));line-height:1.42;font-weight:600;text-align:start;hyphens:none}
+#text h2.l1{--k:1.62}#text h2.l9{padding-top:0;margin-top:calc(var(--L)*-.55)}
+#text.raw{white-space:pre-wrap;tab-size:4;text-align:start}#text.raw p{margin:0;text-indent:0}#text.raw p:empty{height:var(--L)}
+#tail{height:calc(100vh - 100px);padding-top:calc(var(--L)*1.2);text-align:center;color:var(--mute);font:15px/1.6 var(--song)}
+::highlight(hit){background-color:color-mix(in srgb,#e3a72f 42%,transparent)}
+::highlight(now){background-color:#e3a72f;color:#1c1a17}
+
+aside{position:fixed;z-index:4;top:0;bottom:0;display:flex;flex-direction:column;background:var(--ui)}
+#side{left:0;width:300px;border-right:1px solid var(--line)}
+#set{right:0;width:340px;border-left:1px solid var(--line);overflow-y:auto;overscroll-behavior:contain;padding:0 22px 40px}
+#bk{padding:18px 18px 4px;font:700 18px/1.4 var(--song);overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
+.tabs{display:flex;gap:18px;padding:0 18px;border-bottom:1px solid var(--line)}
+.tabs button{height:44px;color:var(--mute);border-bottom:2px solid transparent}.tabs [aria-selected=true]{color:var(--ink);border-color:var(--accent);font-weight:600}
+.pane{flex:1;min-height:0;display:flex;flex-direction:column}
+.pane>input{width:auto;margin:14px 18px 8px;flex:none}
+.pane ol{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:2px 0 28px}
+#toc button{position:relative;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;width:100%;padding:7px 16px 7px 28px;line-height:1.5;overflow-wrap:anywhere}
+#toc.vol .d0 button{font-weight:600}#toc .d1 button{padding-left:42px}#toc .d2 button{padding-left:58px;color:var(--mute)}
+#toc button:hover,#hits button:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+#toc button:focus-visible,#hits button:focus-visible{outline-offset:-2px}
+#toc [aria-current]{color:var(--accent);font-weight:600}
+#toc [aria-current]::before{content:"";position:absolute;left:12px;top:11px;width:8px;height:14px;background:var(--accent);clip-path:polygon(0 0,100% 0,100% 100%,50% 60%,0 100%)}
+.foot{flex:none;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 18px;border-top:1px solid var(--line);color:var(--mute);font-size:14px}.foot button{flex:none}
+#ruleF{padding:4px 18px 16px;display:grid;gap:8px;font-size:14px;color:var(--mute)}#ruleF input{font-family:Menlo,monospace;font-size:14px;color:var(--ink)}
+#ruleF div{display:flex;gap:18px}#ruleE{color:var(--ink)}
+#qN{padding:0 18px 6px;color:var(--mute);font-size:14px}
+#hits button{display:block;width:100%;padding:8px 18px;line-height:1.55;overflow-wrap:anywhere}#hits small{display:block;color:var(--mute);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#hits .link{padding:10px 18px}#hits mark{background:color-mix(in srgb,#e3a72f 45%,transparent);color:inherit}#hits [aria-current]{background:color-mix(in srgb,var(--accent) 14%,transparent)}
+
+#set header{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:center;height:56px;background:var(--ui)}
+#set h2{font:700 18px/1 var(--song)}#set header button{height:44px}
+#set section{padding:14px 0 18px;border-top:1px solid var(--line)}
+#set h3{font-weight:600;margin-bottom:10px}
+.pp{display:grid;grid-template-columns:repeat(5,1fr);gap:10px 8px}
+.pp label{display:grid;gap:4px;justify-items:center;font-size:13px;color:var(--mute);cursor:pointer}
+.pp i{width:100%;height:36px;border-radius:4px;background:var(--b);color:var(--f);font:17px/36px var(--song);text-align:center;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--f) 22%,transparent)}
+.pp input,.fl input{position:absolute;opacity:0;pointer-events:none}
+.pp input:checked+i{box-shadow:0 0 0 2px var(--ui),0 0 0 4px var(--accent)}.pp input:checked~em{color:var(--ink)}.pp em{font-style:normal}
+.pp input:focus-visible+i{outline:2px solid var(--accent);outline-offset:5px}
+.own{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;margin-top:14px}.own label{display:flex;align-items:center;gap:8px;cursor:pointer}
+input[type=color]{width:36px;height:28px;padding:0;border:1px solid var(--line);border-radius:4px;background:none;cursor:pointer}input[type=color]::-webkit-color-swatch-wrapper{padding:2px}input[type=color]::-webkit-color-swatch{border:0;border-radius:2px}
+.ff{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:46px;padding:4px 14px;border:1px solid var(--line);border-radius:4px;background:var(--paper);font-size:19px;line-height:1.4}
+.ff::after{content:"";flex:none;width:7px;height:7px;margin:-4px 2px 0 12px;border:solid var(--mute);border-width:0 1.5px 1.5px 0;rotate:45deg}.ff[aria-expanded=true]::after{rotate:225deg;margin-top:4px}
+.fonts{border:1px solid var(--line);border-top:0;border-radius:0 0 4px 4px;background:var(--paper)}
+.fl{position:relative;max-height:330px;overflow-y:auto;overscroll-behavior:contain;padding:4px 0 8px}
+.fl h4{padding:12px 14px 4px;color:var(--mute);font-size:13px}
+.fl label{display:flex;justify-content:space-between;align-items:center;gap:12px;height:40px;padding:0 14px;font-size:18px;line-height:1.2;white-space:nowrap;cursor:pointer;content-visibility:auto;contain-intrinsic-size:auto 40px;overflow:hidden}
+.fl label:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}.fl label:has(:checked){background:color-mix(in srgb,var(--accent) 16%,transparent)}.fl label:has(:focus-visible){outline:2px solid var(--accent);outline-offset:-2px}
+.fl em{font-style:normal;color:var(--mute)}
+.oth{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:10px 14px 12px;border-top:1px solid var(--line);font-size:14px}.oth p{grid-column:1/-1;color:var(--mute)}.oth p:empty{display:none}
+.sl{display:grid;grid-template-columns:1fr auto;margin-top:12px}.sl output{font-variant-numeric:tabular-nums;color:var(--mute)}.sl input{grid-column:1/-1}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:30px;margin:0;background:none;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:3px;border-radius:2px;background:linear-gradient(to right,var(--accent) var(--v,50%),var(--line) var(--v,50%))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;margin-top:-8.5px;border-radius:50%;background:var(--paper);border:2px solid var(--accent)}
+input[type=range]::-moz-range-track{height:3px;background:var(--line)}input[type=range]::-moz-range-progress{height:3px;background:var(--accent)}input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--paper);border:2px solid var(--accent)}
+.ck{display:flex;gap:26px;margin-top:10px}.ck label{display:flex;align-items:center;gap:8px;min-height:32px;cursor:pointer}.ck input{width:18px;height:18px;margin:0;accent-color:var(--accent)}
+.kv{display:grid;grid-template-columns:5em minmax(0,1fr);align-items:center;gap:10px}
+.kv select{background:var(--paper) linear-gradient(45deg,transparent 50%,var(--mute) 50%) right 17px top 17px/6px 6px no-repeat;padding-right:32px}
+
+#drop{position:fixed;z-index:9;inset:14px;display:grid;place-items:center;border:3px solid var(--accent);background:color-mix(in srgb,var(--paper) 90%,transparent);font:700 30px/1.4 var(--song);pointer-events:none}
+#toast{position:fixed;z-index:10;left:50%;bottom:28px;translate:-50% 0;display:flex;gap:18px;align-items:center;max-width:min(560px,100% - 32px);padding:12px 20px;border-radius:4px;background:var(--ink);color:var(--paper);box-shadow:0 4px 18px rgba(0,0,0,.28)}
+#toast button{flex:none;font-weight:600;text-decoration:underline;text-underline-offset:4px;min-height:28px}
+#busy{position:fixed;z-index:8;inset:0;display:grid;place-items:center;background:var(--paper);font:700 22px/1.5 var(--song);padding:24px;text-align:center}
+
+@media(min-width:1000px){body.side{--l:300px}body.set{--r:340px}}
+@media(max-width:999px){aside{box-shadow:0 0 30px rgba(0,0,0,.3)}#set,#side{max-width:calc(100vw - 40px)}}
+@media(max-width:820px){
+  #home{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}#cover{position:relative;height:min(48vh,390px)}
+  .slip{left:20px;top:22px;height:calc(100% - 44px);width:88px;padding:16px 8px 24px}.slip b{font-size:clamp(17px,calc(62cqh/var(--n)),38px)}.go{left:132px;right:56px;bottom:26px}.go span{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+  .desk{padding-top:28px}
+}
+@media(max-width:680px){.bar .opt,#pct{display:none}.bar{gap:0;padding:0 4px}.bar button{padding:0 8px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+html.sb::-webkit-scrollbar,.sb ::-webkit-scrollbar{width:14px;background:var(--paper)}.sb aside ::-webkit-scrollbar,.sb aside::-webkit-scrollbar{background:transparent}
+html.sb::-webkit-scrollbar-thumb,.sb ::-webkit-scrollbar-thumb{min-height:52px;border:4px solid transparent;border-radius:7px;background:color-mix(in srgb,var(--ink) 34%,transparent) padding-box}
+</style>
+</head>
+<body>
+<div id="home" hidden>
+  <button id="cover" type="button"><span class="in"><span class="slip"><b id="cvT"></b><span class="seal" id="cvS"></span></span><span class="go"><b id="cvG"></b><span id="cvC"></span></span></span></button>
+  <div class="desk">
+    <header><h1>iTXT</h1><button type="button" class="link" data-do="help">使用说明</button></header>
+    <div class="open"><button type="button" class="pri" data-do="pick">打开 TXT 文件</button><p>也可以把文件拖进窗口，一次拖几个都行</p></div>
+    <h2>书架</h2>
+    <ul id="shelf"></ul>
+    <p id="none" hidden>书架是空的。打开过的书会留在这里，下次接着读。</p>
+    <p class="note">文件只在本机处理和保存，不会上传，也不会改动原文件。</p>
+  </div>
+</div>
+
+<div id="reader" hidden>
+  <header class="bar">
+    <div><button type="button" data-do="home">书架</button><button type="button" data-do="toc" title="显示或隐藏目录（T）" aria-expanded="false" aria-controls="side">目录</button></div>
+    <div><button type="button" class="step" data-do="prev" title="上一章（←）" aria-label="上一章">‹</button><span id="now"></span><button type="button" class="step" data-do="next" title="下一章（→）" aria-label="下一章">›</button></div>
+    <div><span id="pct"></span><button type="button" data-do="find" title="搜索全文（⌘F）">搜索</button><button type="button" class="opt" data-do="less" title="字小一点（−）" aria-label="字小一点">A−</button><button type="button" class="opt" data-do="more" title="字大一点（+）" aria-label="字大一点">A+</button><button type="button" data-do="set" title="打开或关闭设置（S）" aria-expanded="false" aria-controls="set">设置</button></div>
+  </header>
+
+  <aside id="side" aria-label="目录和搜索" hidden>
+    <h2 id="bk"></h2>
+    <div class="tabs" role="tablist"><button type="button" role="tab" id="tabT" aria-controls="paneT" data-do="tabT">目录</button><button type="button" role="tab" id="tabF" aria-controls="paneF" data-do="tabF">搜索</button></div>
+    <div class="pane" id="paneT" role="tabpanel" aria-labelledby="tabT">
+      <input type="search" id="filter" placeholder="筛选章节，可以只输数字" aria-label="筛选章节" autocomplete="off" spellcheck="false">
+      <ol id="toc"></ol>
+      <div class="foot"><span id="tocN"></span><button type="button" class="link" data-do="rule" aria-expanded="false" aria-controls="ruleF">识别规则</button></div>
+      <form id="ruleF" hidden>
+        <label for="ruleI">用正则表达式指定哪些行是标题</label>
+        <input type="text" id="ruleI" placeholder="^第.+章" autocomplete="off" spellcheck="false">
+        <div><button class="link">应用</button><button type="button" class="link" data-do="ruleX">恢复自动识别</button></div>
+        <p id="ruleE" role="status"></p>
+      </form>
+    </div>
+    <div class="pane" id="paneF" role="tabpanel" aria-labelledby="tabF" hidden>
+      <input type="search" id="q" placeholder="搜索全文，回车看下一处" aria-label="搜索全文" autocomplete="off" spellcheck="false">
+      <p id="qN" role="status"></p>
+      <ol id="hits"></ol>
+    </div>
+  </aside>
+
+  <main><div id="gauge"></div><article id="text" tabindex="-1"><div id="top"></div><div id="bot"></div></article><div id="tail">全文完</div></main>
+
+  <aside id="set" aria-label="阅读设置" hidden>
+    <header><h2>阅读设置</h2><button type="button" class="link" data-do="set">关闭</button></header>
+    <section><h3>背景</h3>
+      <div class="pp" id="pp" role="radiogroup" aria-label="背景颜色"></div>
+      <div class="own"><label>自选背景<input type="color" id="paperC"></label><label>文字<input type="color" id="inkC"></label><button type="button" class="link" id="inkX" data-do="inkX">文字恢复自动</button></div>
+    </section>
+    <section><h3>中文</h3>
+      <button type="button" class="ff" data-font="cf" aria-expanded="false"></button><div class="fonts" id="cfL" hidden></div>
+      <div class="sl"><label for="cs">字号</label><output for="cs"></output><input type="range" id="cs" min="12" max="60"></div>
+    </section>
+    <section><h3>英文和数字</h3>
+      <button type="button" class="ff" data-font="ef" aria-expanded="false"></button><div class="fonts" id="efL" hidden></div>
+      <div class="sl"><label for="es">字号</label><output for="es"></output><input type="range" id="es" min="10" max="60"></div>
+    </section>
+    <section><h3>版面</h3>
+      <div class="sl"><label for="lh">行距</label><output for="lh"></output><input type="range" id="lh" min="1" max="3.2" step="0.05"></div>
+      <div class="sl"><label for="ps">段距</label><output for="ps"></output><input type="range" id="ps" min="0" max="3" step="0.1"></div>
+      <div class="sl"><label for="tw">正文宽度</label><output for="tw"></output><input type="range" id="tw" min="320" max="1600" step="20"></div>
+      <div class="ck"><label><input type="checkbox" id="ind">首行缩进</label><label><input type="checkbox" id="jus">两端对齐</label></div>
+    </section>
+    <section><h3>这本书</h3>
+      <div class="kv"><label for="enc">编码</label><select id="enc"></select><label for="mode">排版</label><select id="mode"><option value="tidy">整理段落</option><option value="raw">保留原样</option></select></div>
+    </section>
+    <section><button type="button" class="link" data-do="reset">恢复默认设置</button></section>
+  </aside>
+</div>
+
+<input type="file" id="file" multiple accept=".txt,.text,.md,.log,text/plain" hidden>
+<div id="busy" hidden></div><div id="drop" hidden>松开鼠标，打开文件</div><div id="toast" role="status" hidden></div>
+<noscript>这个阅读器需要启用 JavaScript。</noscript>
+
+<script id="core">
+/* 纯逻辑：编码识别、分段、目录识别。不碰页面，可以单独拿出来测试。 */
+const Core = (() => {
+  'use strict';
+  const CJK = /[\u2e80-\u9fff\uf900-\ufaff\uff01-\uffee\uac00-\ud7af\u{20000}-\u{323af}]/u;
+
+  /* ---------- 编码 ---------- */
+  const COMMON = new Set('的一是不了在人有我他这个们中来上大为和国地到以说时要就出会可也你对生能而子那得于着下自之年过发后作里用道行所然家种事成方多经么去法学如都同现当没动面起看定天分还进好小部其些主样理心她本前开但因只从想实這為個們來國說時會對過發後裡種經麼學現當沒動還進樣開從實她頭見長老手無');
+  const score = s => {                       // 常用字占比，乱码会很低
+    let hit = 0, all = 0, bad = 0;
+    for (const c of s) {
+      const x = c.codePointAt(0);
+      if (x === 0xfffd || (x >= 0xe000 && x <= 0xf8ff) || (x < 32 && x !== 9 && x !== 10 && x !== 13)) bad++;
+      else if (x >= 0x3400 && x <= 0x9fff) { all++; if (COMMON.has(c)) hit++; }
+      else if (x > 0xffff) all++;
+    }
+    return (hit - bad * 3) / (all + bad + 1);
+  };
+  const dec = (b, enc, fatal) => new TextDecoder(enc, { fatal: !!fatal }).decode(b);
+
+  function detect(b) {
+    if (b[0] === 0xef && b[1] === 0xbb && b[2] === 0xbf) return 'utf-8';
+    if (b[0] === 0xff && b[1] === 0xfe) return 'utf-16le';
+    if (b[0] === 0xfe && b[1] === 0xff) return 'utf-16be';
+    const n = Math.min(b.length, 8192); let zero = 0, le = 0, be = 0;
+    const blank = x => x === 10 || x === 13 || x === 32;
+    for (let i = 0; i < n; i++) if (!b[i]) zero++;
+    if (zero > n * .005) {                   // 没有 BOM 的 UTF-16：看换行和空格的字节序（“一”是 4E00，不能只数零在奇偶哪边）
+      for (let i = 0; i + 1 < n; i += 2) { if (!b[i + 1] && blank(b[i])) le++; if (!b[i] && blank(b[i + 1])) be++; }
+      const s = b.subarray(0, n & ~1);
+      return le > be || (le === be && score(dec(s, 'utf-16le')) >= score(dec(s, 'utf-16be'))) ? 'utf-16le' : 'utf-16be';
+    }
+    try { dec(b, 'utf-8', true); return 'utf-8'; } catch { /* 不是严格的 UTF-8 */ }
+    let i = 0; while (i < b.length && b[i] < 128) i++;
+    const from = i ? b.lastIndexOf(10, i) + 1 : 0, s = b.subarray(from, from + 65536);
+    const u = dec(s, 'utf-8'), lost = (u.match(/\ufffd/g) || []).length;
+    if (lost < (u.match(/[^\0-\x7f]/g) || []).length * .02) return 'utf-8';   // 只坏了零星几个字节
+    return score(dec(s, 'big5')) > score(dec(s, 'gb18030')) ? 'big5' : 'gb18030';
+  }
+  const decode = (b, enc) => dec(b, enc).replace(/\r\n?|[\u2028\u2029\u0085\f\v]/g, '\n').replace(/\0/g, '');
+
+  function notText(b) {                      // 常见的“改了后缀”或拖错的文件
+    const h = String.fromCharCode(...b.subarray(0, 8));
+    if (h.startsWith('PK\x03\x04')) return ' EPUB / Word / 压缩包';
+    if (h.startsWith('%PDF')) return ' PDF';
+    if (h.startsWith('\xd0\xcf\x11\xe0')) return '旧版 Word / Excel 文件';
+    if (h.startsWith('{\\rtf')) return ' RTF';
+    if (/^(\x89PNG|\xff\xd8\xff|GIF8|Rar!|7z\xbc|\x1f\x8b)/.test(h)) return '图片或压缩包';
+    return '';
+  }
+
+  /* ---------- 数字 ---------- */
+  const DIG = {}; '零〇一二三四五六七八九'.split('').forEach((c, i) => DIG[c] = i < 2 ? 0 : i - 1);
+  Object.assign(DIG, { 两: 2, 兩: 2, 壹: 1, 贰: 2, 貳: 2, 叁: 3, 參: 3, 肆: 4, 伍: 5, 陆: 6, 陸: 6, 柒: 7, 捌: 8, 玖: 9 });
+  const UNIT = { 十: 10, 拾: 10, 百: 100, 佰: 100, 千: 1000, 仟: 1000 };
+  function toNum(s) {
+    s = s.replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/廿/g, '二十').replace(/卅/g, '三十');
+    if (/^\d+$/.test(s)) return +s;
+    if (!/[十拾百佰千仟万萬]/.test(s)) return +[...s].map(c => DIG[c] ?? c).join('');
+    let sum = 0, sec = 0, d = 0;
+    for (const c of s) {
+      if (c in UNIT) { sec += (d || 1) * UNIT[c]; d = 0; }
+      else if (c === '万' || c === '萬') { sum += (sec + d || 1) * 10000; sec = d = 0; }
+      else d = DIG[c] ?? +c;
+    }
+    return sum + sec + d;
+  }
+
+  /* ---------- 目录识别 ---------- */
+  const N = '0-9０-９〇零一二两兩三四五六七八九十百千万萬廿卅壹贰貳叁參肆伍陆陸柒捌玖拾佰仟';
+  const RE_CN = new RegExp(`^(?:正文\\s*)?[【〔\\[《「(（]?\\s*第\\s*([${N}]{1,10})\\s*([章回节節卷部篇集幕折话話季编編册冊])[】〕\\]》」)）]?(\\s*)(.*)$`);
+  const RE_VOL = new RegExp(`^卷\\s*(?:之|第)?\\s*([${N}]{1,6}|[上中下])(?:$|[\\s:：、.．·\\-—]+(.*)$)`);
+  const RE_IN = new RegExp(`(第\\s*([${N}]{1,10})\\s*[章回节節话話].*)$`);
+  const RE_SEP = /^[:：、.．,，·•\-—–―_~～|(（\[【「『《<“"]/;
+  // “第一回合”“第三节课”“第二部分”这类不是标题
+  const NOT = { 回: '合头頭来來去家到见見应應', 节: '课課目车車约約奏省日假', 節: '課目車約奏省日假', 卷: '子入起轴帘', 章: '程鱼魚节', 话: '题題音说說语語', 話: '題音說語' };
+  const RE_SP = new RegExp('^[【\\[（(]?(序|序章|序言|序幕|序曲|序篇|自序|代序|总序|總序|原序|译序|前言|前记|前記|引子|引言|引文|楔子|开篇|開篇|开场白|导言|導言|导读|導讀|绪论|緒論|绪言|緒言|凡例|题记|題記|尾声|尾聲|终章|終章|终曲|終曲|终幕|大结局|大結局|结局|結局|结语|結語|结束语|后记|後記|后序|後序|跋|附录|附錄|番外篇|番外|外传|外傳|外篇|完本感言|完结感言|新书感言|上架感言|内容简介|內容簡介|内容提要|作者简介|作者簡介|作品相关|作品相關|作品简介|简介|簡介|致谢|致謝|目录|目錄)[】\\]）)]?(?:$|\\s*[:：·、\\-—–]\\s*|\\s+|(?=[一二三四五六七八九十0-9０-９（(【]))(.*)$');
+  const SP1 = new Set('序自代总總原译前引楔开開导導绪緒凡题題尾终終大结結后後跋附番外完新上内內作简簡致目【[（('), CN1 = new Set('第正卷【〔[《「(（');
+  const WORDS = 'one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last';
+  const RE_EN = new RegExp(`^(chapter|part|book|volume|vol\\.?|section|act|scene|canto|letter|episode|stave|appendix)\\s+(\\d{1,4}|[ivxlcdm]{1,9}|[a-z]|(?:the\\s+)?(?:${WORDS})(?:[-\\s](?:${WORDS}))?)(?![\\w’'])[.:]?(\\s*)(.*)$`, 'i');
+  const RE_ENS = /^(prologue|epilogue|preface|foreword|introduction|afterword|acknowledge?ments?|(table of )?contents|abstract|conclusions?|references|interlude|postscript|dedication|bibliography|glossary)\s*[.:]?$/i;
+  const EN_LV = { volume: 0, vol: 0, book: 0, part: 0, section: 2, scene: 2 };
+  const EN_NUM = Object.fromEntries('one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split(' ').map((w, i) => [w, i + 1]));
+  const roman = s => { const v = { i: 1, v: 5, x: 10, l: 50, c: 100, d: 500, m: 1000 }; let r = 0; s = s.toLowerCase(); for (let i = 0; i < s.length; i++) r += v[s[i]] < (v[s[i + 1]] || 0) ? -v[s[i]] : v[s[i]]; return r; };
+
+  function headCN(t) {
+    let m = RE_CN.exec(t);
+    if (m) {
+      const [, num, u, sp, rest] = m, vol = '卷部篇集季编編册冊'.includes(u);
+      if (rest) {
+        if (sp || RE_SEP.test(rest)) { if (rest.length > 45 || /[，,；;]$/.test(rest) || (rest.length > 20 && /。$/.test(rest))) return; }
+        else if (!'章回节節卷话話'.includes(u) || (NOT[u] || '').includes(rest[0]) || /[，。；,;]/.test(rest) || rest.length > 30) return;
+      }
+      const q = vol && RE_IN.exec(rest);     // “第一卷 风起 第三章 夜行”写在一行
+      if (q) return [{ t: t.slice(0, t.length - q[1].length).replace(/[\s:：,，、·\-—]+$/, ''), lv: 0, n: toNum(num), vol: 1 }, { t: q[1], lv: 1, n: toNum(q[2]), num: 1 }];
+      return [{ t, lv: vol ? 0 : u === '节' || u === '節' ? 2 : 1, n: toNum(num), bare: !rest, num: 1 }];
+    }
+    m = RE_VOL.exec(t);
+    if (m && (m[2] || '').length <= 40 && !/[，。；]$/.test(m[2] || '')) {
+      const q = RE_IN.exec(m[2] || '');
+      if (q) return [{ t: t.slice(0, t.length - q[1].length).trim(), lv: 0, n: toNum(m[1]), vol: 1 }, { t: q[1], lv: 1, n: toNum(q[2]), num: 1 }];
+      return [{ t, lv: 0, n: toNum(m[1]), bare: !m[2], num: 1 }];
+    }
+  }
+  function headSP(t) {
+    const m = RE_SP.exec(t);
+    if (m && m[2].length <= 30 && !/[，。；,;]$/.test(m[2])) return [{ t, lv: 1, sp: 1 }];
+  }
+  function headEN(t) {
+    if (RE_ENS.test(t)) return [{ t, lv: 1, sp: 1 }];
+    const m = RE_EN.exec(t); if (!m) return;
+    const rest = m[4];
+    if (rest && ((m[3] && /^[a-z]/.test(rest)) || (!m[3] && /^\w/.test(rest)) || /[,;]$/.test(rest) || (/\.$/.test(rest) && rest.split(' ').length > 9))) return;
+    const k = m[1].toLowerCase().replace('.', ''), v = m[2].toLowerCase();
+    return [{ t, lv: EN_LV[k] ?? 1, n: /^\d/.test(v) ? +v : EN_NUM[v] ?? (/^[ivxlcdm]+$/.test(v) ? roman(v) : undefined), bare: !rest, num: 1 }];
+  }
+
+  const key = t => t.replace(/[\s.…·．_-]{2,}\d{1,4}$/, '').replace(/[\s\p{P}]/gu, '').toLowerCase();
+  function dropContentsPage(h) {             // 正文前自带的“目录页”会让每章出现两次，去掉前面那份
+    const lastK = new Map(), lastN = new Map(), out = [];
+    h.forEach((x, i) => { lastK.set(key(x.t), i); if (x.num) lastN.set(x.lv + '/' + x.n, i); });
+    const empty = i => i + 1 < h.length && h[i + 1].j <= h[i].j + 1;
+    for (let i = 0; i < h.length;) {
+      let e = i; while (empty(e)) e++;
+      if (e - i >= 3) {
+        const later = x => lastK.get(key(x.t)) > e || (x.num && lastN.get(x.lv + '/' + x.n) > e), run = h.slice(i, e + 1);
+        if (run.filter(later).length >= run.length * .6) { out.push(...run.filter(x => !later(x) && (x.sp || x === h[e]))); i = e + 1; continue; }
+      }
+      const prev = out[out.length - 1];
+      if (!(prev && prev.j + 1 === h[i].j && key(prev.t) === key(h[i].t))) out.push(h[i]);   // 标题紧挨着重复一遍
+      i++;
+    }
+    return out;
+  }
+  function chain(trim, nb, re, parse) {      // 只认从 1 开始、一个接一个的编号
+    let last = null; const out = [];
+    nb.forEach((i, j) => {
+      const t = trim[i]; if (t.length > 50) return;
+      const m = re.exec(t); if (!m || /[。；，,;]$/.test(m[2])) return;
+      const v = parse(m[1]), d = v.length, same = (k) => v.slice(0, k).every((x, y) => x === last[y]);
+      const ok = !last ? d === 1 && v[0] <= 1 : d === last.length + 1 ? same(d - 1) && v[d - 1] === 1 : d <= last.length && same(d - 1) && v[d - 1] === last[d - 1] + 1;
+      if (ok) { last = v; out.push({ i, j, t, lv: d - 1, n: v[d - 1], bare: !m[2], num: 1 }); }
+    });
+    return out;
+  }
+  const RE_NUM = /^(\d{1,4}(?:\.\d{1,3}){0,3})(?:[.．、:：)）]\s*|\s+|$)(.*)$/, RE_HAN = /^[(（]?([一二三四五六七八九十百]{1,6})[)）]?(?:[、.．:：]\s*|\s+|$)(.*)$/;
+
+  function findHeads(trim, nb, at, wrap, rule) {
+    let h = [], how = 'head';
+    if (rule) {
+      const re = new RegExp(rule);
+      nb.forEach((i, j) => { if (trim[i].length <= 120 && re.test(trim[i])) h.push({ i, j, t: trim[i], lv: 1 }); });
+      how = 'rule';
+    } else {
+      let vol = '';
+      nb.forEach((i, j) => {
+        const t = trim[i]; if (t.length > 80) return;
+        const c = t[0], lat = c >= 'A' && c <= 'Z';
+        const alone = !wrap || !i || !trim[i - 1] || (h.length && h[h.length - 1].i === i - 1);   // 硬换行的英文，标题前应有空行
+        const r = lat ? alone && headEN(t) : (t.length <= 60 && ((CN1.has(c) && headCN(t)) || (SP1.has(c) && headSP(t))));
+        if (r) for (const x of r) { if (x.vol) { if (x.t === vol) continue; vol = x.t; } h.push({ i, j, ...x }); }
+      });
+      h = dropContentsPage(h);
+      if (h.filter(x => x.num).length < 2) { // 没有“第X章”，再试 Markdown 和连续编号
+        const md = []; nb.forEach((i, j) => { const m = /^(#{1,6})\s+(\S.*)$/.exec(trim[i]); if (m && trim[i].length <= 100) md.push({ i, j, t: m[2], lv: m[1].length - 1, num: 1 }); });
+        const roomy = c => c.length >= 3 && (at[c[c.length - 1].i] - at[c[0].i]) / (c.length - 1) >= 120 ? c : [];
+        const best = [md.length > 1 ? md : [], roomy(chain(trim, nb, RE_NUM, s => s.split('.').map(Number))), roomy(chain(trim, nb, RE_HAN, s => [toNum(s)]))].sort((x, y) => y.length - x.length)[0];
+        if (best.length) {
+          const seen = new Set(best.map(x => x.i));
+          h = [...best, ...h.filter(x => !seen.has(x.i)).map(x => ({ ...x, lv: 0 }))].sort((x, y) => x.i - y.i);
+        }
+        if (h.length < 2) h = [];
+      } else if (!h.some(x => x.num && x.lv === 1)) h.forEach(x => { if (x.sp) x.lv = Math.min(...h.filter(y => y.num).map(y => y.lv)); });
+    }
+    const at_ = new Set(h.map(x => x.i));
+    for (const x of h) if (x.bare && !rule) {  // “第一章”单独一行，标题写在下一行
+      const j = nb[x.j + 1], s = j !== undefined && trim[j];
+      if (s && j - x.i <= 3 && !at_.has(j) && s.length <= (CJK.test(s) ? 24 : 60) && !/[，。！？；：、,.!?;:…”"’'」』)）]$/.test(s) && !/^[“"「『‘]/.test(s) && (!wrap || !trim[j + 1])) { x.sub = j; x.t += ' ' + s; }
+    }
+    const lv = [...new Set(h.map(x => x.lv))].sort((x, y) => x - y);
+    h.forEach(x => { x.lv = Math.min(2, lv.indexOf(x.lv)); x.t = x.t.replace(/\s+/g, ' '); });
+    return { h, how: h.length ? how : 'auto' };
+  }
+
+  /* ---------- 文本 → 段落 ---------- */
+  const width = s => { let w = 0; for (let i = 0; i < s.length; i++) w += s.charCodeAt(i) > 0x2e7f ? 2 : 1; return w; };
+  const lead = s => { let w = 0; for (const c of s) { if (c === ' ') w++; else if (c === '\t') w += 4; else if (c === '\u3000') w += 2; else break; } return w; };
+  const END = /[。！？…」』”"'’.!?:：)）]$/;
+
+  function survey(raw, trim, nb) {           // 抽样看这是什么样的文本
+    const step = Math.max(1, Math.floor(nb.length / 5000)), ws = [], ind = [];
+    let cjk = 0, sp = 0, dg = 0, all = 0, tab = 0, k = 0;
+    for (let q = 0; q < nb.length; q += step) {
+      const t = trim[nb[q]], m = Math.min(t.length, 400); k++; ws.push(width(t)); ind.push(lead(raw[nb[q]]));
+      if (/\t|\S {3,}\S/.test(t)) tab++;
+      for (let i = 0; i < m; i++) { const c = t.charCodeAt(i); all++; if (c > 0x2e7f) cjk++; else if (c === 32) sp++; else if (c > 47 && c < 58) dg++; }
+    }
+    const zh = cjk > all * .3, prose = zh || (sp > all * .1 && dg < all * .15);
+    const plain = k > 3 && (tab > k * .3 || !prose);   // 表格、日志、序列：默认保留原样
+    let wrap = 0;
+    if (prose && !plain && ws.length >= 20) {
+      const s = Float64Array.from(ws).sort(), at = x => s[Math.floor((s.length - 1) * x)], W = at(.95);
+      if (W >= 44 && W <= 120 && at(.995) <= W * 1.2) {
+        const full = []; for (let q = 0, i = 0; q < nb.length; q += step, i++) if (ws[i] >= W * .8) full.push(trim[nb[q]]);
+        if (full.length >= ws.length * .42 && full.filter(t => /[。！？.!?；;”"」]$/.test(t)).length < full.length * .5) wrap = W;
+      }
+    }
+    return { plain, wrap, base: ind.sort((x, y) => x - y)[ind.length >> 1] || 0 };
+  }
+  const glue = (x, y) => {                   // 接回被硬换行切断的句子
+    const l = x[x.length - 1], r = y[0];
+    return /[!-\u024f’”…]/.test(l) && /[!-\u024f‘“]/.test(r) && l !== '-' ? x + ' ' + y : x + y;
+  };
+
+  function parse(text, { mode, rule } = {}) {
+    const raw = text.split('\n'), n = raw.length, trim = new Array(n), at = new Uint32Array(n), nb = [];
+    for (let i = 0, o = 0; i < n; i++) { at[i] = o; o += raw[i].length + 1; if ((trim[i] = raw[i].trim())) nb.push(i); }
+    const S = survey(raw, trim, nb);
+    mode = mode || (S.plain ? 'raw' : 'tidy');
+    const wrap = mode === 'tidy' ? S.wrap : 0, { h, how } = findHeads(trim, nb, at, S.wrap, rule);
+    const mark = new Map(); h.forEach(x => { mark.set(x.i, x.lv + 1); if (x.sub !== undefined) mark.set(x.sub, 9); });
+
+    const paras = [], off = [], head = [], gap = [], cont = [], first = new Map();
+    const add = (s, o, hd, g, c) => { paras.push(s); off.push(o); head.push(hd); gap.push(g); cont.push(c); };
+    const push = (s, o, hd = 0, g = 0) => {  // 超长的一整行切开，否则一个段落就能卡住页面
+      for (let c = 0; ;) {
+        let e = s.length;
+        if (e - c > 5000) { const re = /[。！？.!?…][”’"』」)]?\s*/g; re.lastIndex = c + 3000; const m = re.exec(s); e = m && m.index < c + 4500 ? m.index + m[0].length : c + 3000; if (/[\ud800-\udbff]/.test(s[e - 1])) e++; }
+        add(s.slice(c, e), o + c, hd, c ? 0 : g, c ? 1 : 0);
+        if ((c = e) >= s.length) break;
+      }
+    };
+    if (mode === 'raw') for (let i = 0; i < n; i++) { if (mark.has(i)) first.set(i, paras.length); push(raw[i], at[i], mark.get(i) || 0); }
+    else {
+      let buf = null, bo = 0, bg = 0, blank = 0, prev = '';
+      const flush = () => { if (buf !== null) { push(buf, bo, 0, bg); buf = null; } };
+      for (let i = 0; i < n; i++) {
+        const t = trim[i]; if (!t) { blank = 1; flush(); continue; }
+        const o = at[i] + raw[i].indexOf(t), hd = mark.get(i);
+        if (hd) { flush(); first.set(i, paras.length); push(t, o, hd); }
+        else if (!wrap) push(t, o, 0, blank);
+        else {
+          if (buf !== null && (lead(raw[i]) > S.base + 1 || (width(prev) < wrap * .72 && END.test(prev)))) flush();
+          if (buf === null) { buf = t; bo = o; bg = blank; } else buf = glue(buf, t);
+        }
+        blank = 0; prev = t;
+      }
+      flush();
+      // 段段之间都有空行时空行没有含义；只有少数地方有，才是场景分隔，留出来
+      let g = 0; gap.forEach(x => g += x); if (g > paras.length * .4) gap.fill(0);
+    }
+    if (!paras.length) add('', 0, 0, 0, 0);
+
+    const m = paras.length, cjk = new Uint32Array(m), lat = new Uint32Array(m);
+    for (let p = 0; p < m; p++) { const s = paras[p]; let c = 0; for (let i = 0; i < s.length; i++) if (s.charCodeAt(i) > 0x2013) c++; cjk[p] = c; lat[p] = s.length - c; }
+
+    let toc = h.map(x => ({ t: x.t, lv: x.lv, n: x.n, p: first.get(x.i) }));
+    if (toc.length) { if (nb[0] < h[0].i) toc.unshift({ t: '开头', lv: 0, p: 0 }); }
+    else for (let p = 0, c = 0; p < m; p++) {
+      if (!p || c >= 4000) { let q = p; while (q < m - 1 && !paras[q].trim()) q++; const s = paras[q].trim().replace(/\s+/g, ' '); toc.push({ t: s.slice(0, 22) + (s.length > 22 ? '…' : ''), lv: 0, n: toc.length + 1, p }); c = 0; }
+      c += paras[p].length + 1;
+    }
+    return { mode, wrap, how, paras, off: Uint32Array.from(off), head, gap, cont, cjk, lat, toc, total: Math.max(1, text.length) };
+  }
+
+  /* ---------- 段落 → HTML：西文单独包一层，才能用自己的字体和字号 ---------- */
+  const L = '!-~\\u00c0-\\u00d6\\u00d8-\\u00f6\\u00f8-\\u024f\\u0370-\\u03ff\\u0400-\\u04ff\\u1e00-\\u1eff';
+  const RUN = new RegExp(`[${L}]+(?:[ \\u00a0’\\u2010-\\u2013]+[${L}]+)*`, 'g'), HAS = new RegExp(`[${L}]`);
+  const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const latin = s => HAS.test(s) && !CJK.test(s);
+  function rich(s) {
+    let out = '', k = 0;
+    for (const m of s.matchAll(RUN)) { out += esc(s.slice(k, m.index)) + '<span>' + esc(m[0]) + '</span>'; k = m.index + m[0].length; }
+    return out + esc(s.slice(k));
+  }
+  const hash = b => { let h = 0x811c9dc5; for (let i = 0; i < b.length; i++) h = Math.imul(h ^ b[i], 0x01000193); return (h >>> 0).toString(36); };
+
+  return { detect, decode, notText, parse, toNum, rich, esc, latin, hash, score };
+})();
+</script>
+<script>
+/* 自带的使用说明，同时是一份中英混排的试读样张 */
+const GUIDE = `第一章 打开文件
+点首页的「打开 TXT 文件」，或者把文件拖进窗口。一次选多个，它们会一起放进书架。装了 Mac 应用的话，在访达里双击 TXT 文件就行。
+书架、每本书读到哪里、字体和背景这些设置，都保存在本机。下次打开阅读器，会直接回到上次读的那一行。用浏览器打开时，每个浏览器各有一个书架，和应用里的也不相通。
+原来的 TXT 文件不会被改动。从书架移除一本书，也不会删除原文件。
+UTF-8、GBK（GB18030）、Big5 和 UTF-16 编码会自动识别。万一出现乱码，到「设置」最下面的「这本书」里手动换一种编码。
+
+第二章 目录
+目录在左边，点一条就跳过去，正在读的那一章前面有标记。章节很多时，可以在上方的输入框里筛选。只输数字也行，输入 128 能找到「第一百二十八章」。
+能认出的标题有：第一章、第 12 回、卷三、楔子、番外、Chapter 5、Part II，还有「1. 2. 3.」和「一、二、三、」这类连续编号。
+书里没有章节标题时，按每四千字左右分一段，照样可以点。标题写法特别的书，点目录底部的「识别规则」，自己写一条正则表达式。
+
+第三章 字体和版面
+点右上角的「设置」。中文和英文的字体、字号各调各的，列表里只出现这台电脑上装了的字体。
+行距、段距、正文宽度都是拖动调整，改的时候正在读的那一行会留在原处。
+背景有十种现成的颜色，也可以自己选，文字颜色会跟着背景自动变深或变浅。想自己定文字颜色，点「文字」旁边的色块。
+「排版」有两种：「整理段落」会去掉多余的空行、统一缩进，并把一行一断的旧文本接回整段；「保留原样」适合表格、代码和诗。
+
+第四章 快捷键
+← 和 →：上一章、下一章
+空格：往下翻一屏，按住 Shift 往回翻
++ 和 −：中英文字号一起放大、缩小
+T：显示或隐藏目录
+S：打开或关闭设置
+⌘ F：搜索全文，回车跳到下一处
+⌘ O：打开文件
+
+第五章 试读样张
+永和九年，岁在癸丑，暮春之初，会于会稽山阴之兰亭，修禊事也。群贤毕至，少长咸集。此地有崇山峻岭，茂林修竹，又有清流激湍，映带左右，引以为流觞曲水，列坐其次。虽无丝竹管弦之盛，一觞一咏，亦足以畅叙幽情。
+Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to do: once or twice she had peeped into the book her sister was reading, but it had no pictures or conversations in it, “and what is the use of a book,” thought Alice “without pictures or conversations?”
+中英混排时，英文和数字用自己的字体和字号：汉字「永」在 Unicode 里的编号是 U+6C38，用 UTF-8 保存占 3 个字节，用 GBK 保存占 2 个字节。
+`;
+
+/* 界面。全部放在一个块里，不往全局丢变量。 */
+{
+  'use strict';
+  const $ = s => document.querySelector(s), root = document.documentElement, body = document.body, esc = Core.esc;
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), on = (el, ev, f, o) => el.addEventListener(ev, f, o);
+  const mem = {}, ls = {                     // localStorage 不可用时退回内存
+    get(k, d) { try { const v = localStorage.getItem('txtr.' + k); return v === null ? (k in mem ? mem[k] : d) : JSON.parse(v); } catch { return k in mem ? mem[k] : d; } },
+    set(k, v) { mem[k] = v; try { localStorage.setItem('txtr.' + k, JSON.stringify(v)); } catch { /* 只留在内存 */ } },
+  };
+
+  /* ---------- 设置 ---------- */
+  const DEF = { paper: '', ink: '', cf: 'Songti SC', ef: 'Palatino', cs: 20, es: 20, lh: 1.9, ps: .6, tw: 760, ind: true, jus: true, side: innerWidth >= 1000 };
+  const S = { ...DEF, ...ls.get('set', {}) };
+  for (const k of ['cs', 'es', 'lh', 'ps', 'tw']) if (!Number.isFinite(S[k])) S[k] = DEF[k];
+  const PAPERS = [['素白', '#ffffff', '#1f2022'], ['宣纸', '#f5f2ea', '#26241f'], ['牛皮', '#e9dfc7', '#33291c'], ['豆绿', '#c7edcc', '#1d2f22'], ['天青', '#d9e6e8', '#1c2a2f'],
+    ['藕粉', '#f4e4e1', '#35262a'], ['月灰', '#dcdcd9', '#232422'], ['墨灰', '#27292b', '#c3bfb6'], ['夜蓝', '#141d28', '#adb8c4'], ['纯黑', '#000000', '#a3a29d']];
+  const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const lum = h => { const [r, g, b] = rgb(h).map(v => (v /= 255) <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+  const mix = (a, b, t) => { const y = rgb(b); return '#' + rgb(a).map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join(''); };
+  const isDark = c => ratio(c, '#ffffff') > ratio(c, '#000000');
+  const autoInk = c => { const to = isDark(c) ? '#ffffff' : '#000000'; for (let t = .6; t < 1; t += .02) { const x = mix(c, to, t); if (ratio(c, x) >= 9) return x; } return to; };
+  const night = matchMedia('(prefers-color-scheme:dark)');
+  const paperNow = () => S.paper || ((root.dataset.theme ? root.dataset.theme === 'dark' : night.matches) ? '#27292b' : '#f5f2ea');
+  const inkNow = () => { const p = paperNow(); return S.ink || (PAPERS.find(x => x[1] === p) || [])[2] || autoInk(p); };
+  const css = o => { for (const k in o) root.style.setProperty(k, o[k]); };
+  const fam = n => n === 'system-ui' ? n : `"${n}"`;
+
+  function paint() {                         // 颜色
+    const p = paperNow(), dark = isDark(p), ac = dark ? '#8fc3dd' : '#1c5675';
+    css({ '--paper': p, '--ink': inkNow(), '--accent': ratio(ac, p) >= 3 ? ac : inkNow() });
+    root.style.colorScheme = dark ? 'dark' : 'light';
+    for (const r of $('#pp').querySelectorAll('input')) r.checked = r.value === p;
+    $('#paperC').value = p; $('#inkC').value = inkNow(); $('#inkX').hidden = !S.ink;
+  }
+  const lineH = () => Math.round(Math.max(S.cs, S.es) * S.lh), lineE = () => Math.round(S.es * S.lh), parGap = () => Math.round(Math.max(S.cs, S.es) * S.ps);
+  function type() {                          // 字体和版面
+    css({ '--cf': `${fam(S.cf)},"PingFang SC","Songti SC","Microsoft YaHei",sans-serif`, '--ef': `${S.ef ? fam(S.ef) + ',' : ''}${fam(S.cf)},"PingFang SC",sans-serif`,
+      '--cs': S.cs + 'px', '--es': S.es + 'px', '--L': lineH() + 'px', '--Le': lineE() + 'px', '--ps': parGap() + 'px', '--tw': S.tw + 'px', '--ind': S.ind ? '2em' : '0', '--jus': S.jus ? 'justify' : 'start' });
+  }
+  const save = () => ls.set('set', S);
+
+  /* ---------- 书的存放：IndexedDB，不可用时只在内存 ---------- */
+  const Store = (() => {
+    let db = null; const M = new Map();
+    const wait = r => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+    const tx = f => new Promise((ok, no) => { const t = db.transaction(['meta', 'data'], 'readwrite'); t.oncomplete = ok; t.onerror = t.onabort = () => no(t.error); f(t.objectStore('meta'), t.objectStore('data')); });
+    return {
+      async open() {
+        try {
+          const r = indexedDB.open('txtr', 1); r.onupgradeneeded = () => { r.result.createObjectStore('meta', { keyPath: 'id' }); r.result.createObjectStore('data'); };
+          const got = wait(r).then(x => { db = x; });
+          await Promise.race([got, new Promise(ok => setTimeout(ok, 4000))]);
+          if (!db) got.then(async () => { for (const r of [...M.values()]) await this.put(r.meta, r.data); if (!book) home(); }, () => {});   // 连得慢：先用着，连上了再补存、补书架
+        } catch { db = null; }
+      },
+      async all() { const a = db ? await wait(db.transaction('meta').objectStore('meta').getAll()) : [], ids = new Set(a.map(x => x.id)); return [...a, ...[...M.values()].map(x => x.meta).filter(x => !ids.has(x.id))]; },
+      async get(id) { if (M.has(id)) return M.get(id); if (!db) return; const t = db.transaction(['meta', 'data']), [meta, data] = await Promise.all([wait(t.objectStore('meta').get(id)), wait(t.objectStore('data').get(id))]); return meta && { meta, data }; },
+      async put(meta, data) {                // 返回 false 表示只存进了内存
+        if (db) try { await tx((m, d) => { m.put(meta); if (data) d.put(data, meta.id); }); M.delete(meta.id); return true; } catch { /* 多半是空间不够 */ }
+        M.set(meta.id, { meta, data: data || M.get(meta.id)?.data }); return false;
+      },
+      async del(id) { M.delete(id); if (db) await tx((m, d) => { m.delete(id); d.delete(id); }); },
+    };
+  })();
+
+  /* ---------- 小件 ---------- */
+  let toastT = 0;
+  function toast(msg, act, fn) {
+    const t = $('#toast'); t.textContent = msg; clearTimeout(toastT);
+    if (act) { const b = document.createElement('button'); b.type = 'button'; b.textContent = act; b.onclick = () => { t.hidden = true; fn(); }; t.append(b); }
+    t.hidden = false; toastT = setTimeout(() => t.hidden = true, act ? 8000 : 3600);
+  }
+  const frame = () => new Promise(r => { requestAnimationFrame(() => setTimeout(r)); setTimeout(r, 150); });   // 先让提示画出来；后台标签页没有动画帧，靠计时兜底
+  const say = t => { $('#busy').textContent = t; $('#busy').hidden = false; return frame(); };
+  const short = n => (/《(.+?)》/.exec(n) || [])[1] || n;
+  const ago = t => {
+    const d = new Date(t), m = (Date.now() - t) / 6e4, day = x => new Date(x).setHours(0, 0, 0, 0), hm = d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
+    return m < 1 ? '刚刚' : m < 60 ? Math.floor(m) + ' 分钟前' : day(t) === day(Date.now()) ? '今天 ' + hm : day(t) === day(Date.now() - 864e5) ? '昨天 ' + hm : `${d.getFullYear() === new Date().getFullYear() ? '' : d.getFullYear() + ' 年 '}${d.getMonth() + 1} 月 ${d.getDate()} 日`;
+  };
+
+  /* ---------- 书架 ---------- */
+  const COVERS = ['#1f3c50', '#2a3560', '#4a372b', '#5a2a31', '#34424a', '#51492b'];
+  const tone = m => m.id === 'guide' ? COVERS[0] : COVERS[parseInt(Core.hash(new TextEncoder().encode(m.title)), 36) % COVERS.length];
+  const seal = x => !x ? '未读' : x >= 99.5 ? '读完' : x < 10 ? '开卷' : '一二三四五六七八九'[Math.floor(x / 10) - 1] + '成';
+  let shelf = [], shown = null;
+  function cover(m) {
+    shown = m; const t = m ? short(m.title) : '虚位以待', c = $('#cover');
+    c.style.setProperty('--cv', m ? tone(m) : COVERS[0]);
+    $('#cvT').textContent = t; $('#cvT').style.setProperty('--n', Math.max(4, [...t].reduce((n, x) => n + (x.charCodeAt(0) > 0x2e7f ? 1.1 : .56), 0)));
+    $('#cvS').textContent = m ? seal(m.pct) : '空';
+    $('#cvG').textContent = !m ? '打开一本书' : m.pct ? '接着读' : '开始读'; $('#cvC').textContent = m ? m.ch || m.name : 'TXT 文件，编码自动识别';
+  }
+  async function home() {
+    stash(); ls.set('last', null); book = D = null; pin = null; panel(false);
+    const pos = ls.get('pos', {});
+    shelf = (await Store.all()).map(m => ({ ...m, ...pos[m.id] })).sort((a, b) => (b.t || 0) - (a.t || 0));
+    $('#shelf').innerHTML = shelf.map((m, i) => `<li><button type="button" class="row" data-i="${i}"><b>${esc(m.title)}</b><i>${m.pct ? m.pct.toFixed(m.pct < 99.95 ? 1 : 0) + '%' : '未读'}</i><span>${esc(m.ch || '')}</span><span>${m.t ? ago(m.t) : ''}</span></button><button type="button" class="del" data-del="${i}" aria-label="从书架移除 ${esc(m.title)}">移除</button></li>`).join('');
+    $('#none').hidden = shelf.length > 0; cover(shelf[0]);
+    body.classList.remove('side', 'set', 'idle'); $('#reader').hidden = true; $('#home').hidden = false; document.title = 'iTXT'; scrollTo(0, 0);
+  }
+  const rowOf = e => e.target.closest('[data-i]');
+  for (const ev of ['mouseover', 'focusin']) on($('#shelf'), ev, e => { const r = rowOf(e); if (r && shown !== shelf[r.dataset.i]) cover(shelf[r.dataset.i]); });
+  on($('#shelf'), 'click', async e => {
+    const r = rowOf(e), x = e.target.closest('[data-del]');
+    if (r) return open(shelf[r.dataset.i].id);
+    if (!x) return;
+    const m = shelf[x.dataset.del], rec = await Store.get(m.id), pos = ls.get('pos', {}), old = pos[m.id];
+    await Store.del(m.id); delete pos[m.id]; ls.set('pos', pos); await home();
+    toast(`已从书架移除《${short(m.title)}》，原文件不受影响`, '撤销', async () => { await Store.put(rec.meta, rec.data); if (old) ls.set('pos', { ...ls.get('pos', {}), [m.id]: old }); if (!book) home(); });
+  });
+  on($('#cover'), 'click', () => shown ? open(shown.id) : $('#file').click());
+
+  /* ---------- 打开文件 ---------- */
+  const BIG = 2e8, EXT = /\.(txt|text|md|log)$/i;
+  async function add(files) {
+    const list = [...files], ids = [], bad = []; let temp = false;
+    await boot;                              // 数据库还没连上就收下文件，会只存进内存
+    if (list.some(f => f.size > 2e6 && f.size <= BIG)) await say(list.length > 1 ? `正在把 ${list.length} 本书放进书架` : `正在打开《${short(list[0].name.replace(EXT, ''))}》`);
+    for (const f of list) {
+      if (f.size > BIG) { bad.push(`“${f.name}”有 ${Math.round(f.size / 1e6)} MB，太大了，最多能打开 ${BIG / 1e6} MB 的文件`); continue; }
+      let b; try { b = new Uint8Array(await f.arrayBuffer()); } catch { bad.push(`“${f.name}”读不出来，可能是文件夹`); continue; }
+      const kind = Core.notText(b);
+      if (!b.length || kind) { bad.push(b.length ? `“${f.name}”是${kind}，不是纯文本` : `“${f.name}”是空文件`); continue; }
+      const id = f.name + '|' + Core.hash(b.subarray(0, 4096)), had = await Store.get(id), pos = ls.get('pos', {});
+      if (!await Store.put({ ...(had ? had.meta : {}), id, name: f.name, title: f.name.replace(EXT, ''), size: b.length }, b)) temp = true;
+      ls.set('pos', { ...pos, [id]: { ...pos[id], t: Date.now() } }); ids.push(id);
+    }
+    if (ids.length === 1) await open(ids[0]); else if (ids.length || ($('#home').hidden && $('#reader').hidden)) await home();
+    $('#busy').hidden = true;
+    if (bad.length) toast(bad.join('；')); else if (temp) toast('这本书没能存下来，现在可以读，关掉后不会留在书架上');
+    else if (ids.length > 1) toast(`${ids.length} 本书放进了书架`);
+  }
+  on($('#file'), 'change', e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) add(f); });
+  let drags = 0; const isFile = e => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+  on(window, 'dragenter', e => { if (isFile(e)) { e.preventDefault(); drags++; $('#drop').hidden = false; } });
+  on(window, 'dragover', e => { if (isFile(e)) e.preventDefault(); });
+  on(window, 'dragleave', e => { if (isFile(e) && --drags <= 0) { drags = 0; $('#drop').hidden = true; } });
+  on(window, 'drop', e => { if (!isFile(e)) return; e.preventDefault(); drags = 0; $('#drop').hidden = true; add(e.dataTransfer.files); });
+
+  let book = null, D = null, text = '', enc = '';
+  async function open(id, quiet) {
+    const rec = await Store.get(id), data = id === 'guide' ? new TextEncoder().encode(GUIDE) : rec && rec.data;
+    if (!rec || !data) { if (!quiet) toast('找不到这本书的内容了，请重新打开原文件'); return false; }
+    stash();
+    if (data.byteLength > 2e6) await say(`正在打开《${short(rec.meta.title)}》`);
+    book = rec.meta; bytes = new Uint8Array(data);
+    const at = ls.get('pos', {})[id] || {};
+    $('#home').hidden = true; $('#reader').hidden = false; $('#bk').textContent = short(book.title);
+    clearFind();
+    try { decode(); parse(at.at || 0); } catch { book = D = null; $('#busy').hidden = true; await home(); toast(`《${short(rec.meta.title)}》打不开，可能是文件太大`); return false; }
+    ls.set('last', id);                      // 打开成功了才记，免得每次启动都卡在同一本上
+    side(S.side && innerWidth >= 1000, 'T', true); $('#busy').hidden = true; wake();
+    return true;
+  }
+  let bytes = null;
+  function decode() { enc = book.enc || Core.detect(bytes); text = Core.decode(bytes, enc); }
+  function parse(at) {
+    D = Core.parse(text, { mode: book.mode, rule: book.rule });
+    if (D.how === 'auto' && book.rule) D = { ...D, miss: true };
+    art.classList.toggle('raw', D.mode === 'raw'); art.lang = /^(utf|gb|big5)/.test(enc) ? 'zh-CN' : enc === 'shift_jis' ? 'ja' : 'ko';
+    cut(); drawToc(); drawEnc(); ck = -1; pin = null; colW = $('#gauge').clientWidth; reset(); goAt(at);
+  }
+  const setBook = async o => { Object.assign(book, o); await Store.put({ ...book }); };
+
+  /* ---------- 版面：只把视口附近的文字放进页面 ---------- */
+  const PAD = 56, MAXPX = 1.5e7, art = $('#text'), topS = $('#top'), botS = $('#bot'), live = new Map();
+  let B = [], H = [], PS = [0], K = 1, a = 0, b = 0, colW = 0, pin = null, pinY = 0, now = { p: 0, f: 0 }, ck = -1;
+  const find = (arr, v, get = x => x) => { let lo = 0, hi = arr.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; get(arr[m]) <= v ? lo = m : hi = m - 1; } return lo; };   // 最后一个 ≤ v 的下标
+  function cut() { B = []; for (let p = 0, s = 0, c = 0, n = D.paras.length; p < n; p++) { c += D.paras[p].length + 20; if (c > 2200 || p === n - 1) { B.push([s, p + 1]); s = p + 1; c = 0; } } }
+  function sums() { PS = [0]; for (let i = 0; i < H.length; i++) PS.push(PS[i] + H[i]); K = Math.min(1, MAXPX / PS[H.length]); }   // 浏览器单个页面约 3300 万像素封顶，超长的书把看不见的部分按比例压缩
+  function estimate() {
+    const raw = D.mode === 'raw', L = lineH(), Le = lineE(), gap = raw ? 0 : parGap(), ind = raw || !S.ind ? 0 : 2, cs = S.cs, es = S.es * .5, W = colW;
+    H = B.map(([s, e]) => {
+      let h = 0;
+      for (let p = s; p < e; p++) {
+        const c = D.cjk[p], l = D.lat[p], k = D.head[p];
+        if (k) h += Math.ceil((c * cs + l * es) * 1.34 / W) * cs * 1.9 + (k === 9 ? L * .2 : L * 2.15);
+        else if (c * 4 < l) h += Math.ceil((ind * S.es + (c + l) * es) / W) * Le + gap;
+        else h += Math.max(1, Math.ceil((ind * cs + c * cs + l * es) * 1.01 / W)) * L + gap;
+        if (D.gap[p]) h += L;
+      }
+      return h;
+    });
+    sums();
+  }
+  function section(i) {
+    const el = document.createElement('section'), [s, e] = B[i]; let h = '';
+    for (let p = s; p < e; p++) {
+      const t = D.paras[p], k = D.head[p], lat = Core.latin(t), c = [k && 'l' + k, lat && 'en', D.gap[p] && 'gap', D.cont[p] && 'cont'].filter(Boolean).join(' '), g = k ? 'h2' : 'p';
+      h += `<${g}${c && ` class="${c}"`}${lat ? ' lang="en"' : ''}>${lat ? esc(t) : Core.rich(t)}</${g}>`;
+    }
+    el.innerHTML = h; return el;
+  }
+  const elOf = p => { const i = find(B, p, x => x[0]), s = live.get(i); return s && s.children[p - B[i][0]]; };
+  function around(i) { const vh = innerHeight; let x = i, y = i + 1, u = 0, d = H[i] - vh; while (x > 0 && u < 2.5 * vh) u += H[--x]; while (y < B.length && d < 3 * vh) d += H[y++]; return [x, y]; }
+  function win(x, y, hold) {                 // 渲染 [x, y) 这些块；hold 时保证眼前的文字不动
+    const q = hold && topPara(), el = q && elOf(q.p), was = el && el.getBoundingClientRect().top;
+    for (const [i, s] of live) if (i < x || i >= y) { s.remove(); live.delete(i); }
+    for (let i = x, at = topS; i < y; i++) { let s = live.get(i); if (!s) { s = section(i); live.set(i, s); at.after(s); } at = s; }
+    a = x; b = y;
+    for (let i = x; i < y; i++) H[i] = live.get(i).getBoundingClientRect().height;
+    sums(); topS.style.height = K * PS[a] + 'px'; botS.style.height = K * (PS[B.length] - PS[b]) + 'px';
+    if (el && el.isConnected) { const d = el.getBoundingClientRect().top - was; if (Math.abs(d) >= .5) scrollBy(0, d); }
+    paintHits();
+  }
+  const reset = () => { live.forEach(s => s.remove()); live.clear(); a = b = 0; estimate(); };
+  function ensure(calm) {
+    const vh = innerHeight, y = scrollY - art.offsetTop, t = K * PS[a], m = PS[b] - PS[a], n = B.length;
+    if ((y + vh < t && a > 0) || (y > t + m && b < n)) {   // 拖动滚动条，落到了还没渲染的地方
+      const px = y < t ? y / K : PS[n] - (t + m + K * (PS[n] - PS[b]) - y) / K; const end = scrollY + vh >= root.scrollHeight - 2;
+      win(...around(clamp(find(PS, Math.max(0, px)), 0, n - 1)));
+      if (end) scrollTo(0, root.scrollHeight); else if (K < 1) scrollTo(0, art.offsetTop + K * PS[a] + px - PS[a]);
+      return;
+    }
+    const need = (calm ? 2 : .75) * vh;
+    if ((y - t < need && a > 0) || (t + m - y - vh < need && b < n)) { let i = a; while (i < b - 1 && t + PS[i + 1] - PS[a] <= y) i++; const [x, z] = around(i); if (x !== a || z !== b) win(x, z, true); }
+  }
+  function topPara() {                       // 视口最上面正在读的那一段
+    for (let i = a; i < b; i++) {
+      const s = live.get(i); if (s.getBoundingClientRect().bottom <= PAD + 1) continue;
+      const c = s.children; let lo = 0, hi = c.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; c[m].getBoundingClientRect().bottom > PAD + 1 ? hi = m : lo = m + 1; }
+      const r = c[lo].getBoundingClientRect(); return { p: B[i][0] + lo, f: r.height ? clamp((PAD - r.top) / r.height, 0, 1) : 0 };
+    }
+    return { p: D.paras.length - 1, f: 1 };
+  }
+  function goTo(p, f = 0, pad = PAD) { win(...around(find(B, p, x => x[0]))); const r = elOf(p).getBoundingClientRect(); scrollTo(0, Math.round(scrollY + r.top + f * r.height - pad)); where(); }
+  const goAt = at => { const p = find(D.off, at); goTo(p, clamp((at - D.off[p]) / (D.paras[p].length || 1), 0, 1)); };
+  const atNow = () => D.off[now.p] + Math.round(now.f * D.paras[now.p].length);
+  function relayout() {                      // 改了字号、行距、宽度：重排，但眼前读到的位置不变。要用滚动时记下的 now，此刻再量，文字已经按新尺寸移位了
+    if (!D) return; const q = pin || now; colW = $('#gauge').clientWidth; reset(); goTo(q.p, q.f); pin = q; pinY = scrollY;
+    if (!$('#set').hidden) drawSet();
+  }
+  function where() {
+    now = topPara(); const k = find(D.toc, now.p, x => x.p);
+    if (k !== ck) { ck = k; $('#now').textContent = D.toc[k].t; document.title = `${D.toc[k].t} · ${short(book.title)}`; markToc(); }
+    $('#pct').textContent = pct().toFixed(1) + '%';
+  }
+  function pct() { const z = b === B.length && live.get(b - 1); return z && z.getBoundingClientRect().bottom <= innerHeight ? 100 : Math.min(99.9, atNow() / D.total * 100); }
+  function stash() { if (!book || !D) return; ls.set('pos', { ...ls.get('pos', {}), [book.id]: { at: atNow(), pct: pct(), ch: D.toc[ck] ? D.toc[ck].t : '', t: Date.now() } }); }
+  let raf = 0, calmT = 0;
+  on(window, 'scroll', () => { raf = raf || requestAnimationFrame(() => {
+    raf = 0; if (!D) return; if (pin && Math.abs(scrollY - pinY) > 2) pin = null;
+    ensure(false); where(); clearTimeout(calmT); calmT = setTimeout(() => { if (D) { ensure(true); where(); stash(); } }, 180);
+  }); }, { passive: true });
+  new ResizeObserver(() => { if (D && Math.abs($('#gauge').clientWidth - colW) >= 1) relayout(); }).observe($('#gauge'));
+  if (document.fonts) on(document.fonts, 'loadingdone', relayout);   // Mac 应用里，自己装的字体是现交过来的，读完再按它重排
+  const leave = () => { if (D) { ensure(false); where(); } stash(); };   // 刚滚完就关掉时，滚动事件还没轮到处理，先补量一次再存
+  on(window, 'pagehide', leave); on(document, 'visibilitychange', () => { if (document.hidden) leave(); });
+  history.scrollRestoration = 'manual';
+
+  /* ---------- 目录 ---------- */
+  const tocL = $('#toc');
+  function drawToc() {
+    tocL.classList.toggle('vol', D.toc.some(x => x.lv));
+    tocL.innerHTML = D.toc.map((x, i) => `<li class="d${x.lv}"><button type="button" data-k="${i}" tabindex="-1">${esc(x.t || '（空白）')}</button></li>`).join('');
+    $('#tocN').textContent = D.how === 'auto' ? '没找到章节标题，按每四千字分段' : `共 ${D.toc.length} 条`;
+    $('#filter').value = ''; $('#ruleI').value = book.rule || ''; $('#ruleE').textContent = D.miss ? '这条规则一行也没匹配到，先按字数分段。' : '';
+  }
+  function markToc(force) {
+    const old = tocL.querySelector('[aria-current]'), li = tocL.children[ck]; if (old) { old.removeAttribute('aria-current'); old.tabIndex = -1; }
+    if (!li) return; const x = li.firstChild; x.setAttribute('aria-current', 'true'); x.tabIndex = 0;
+    if (!force && (tocL.matches(':hover') || tocL.contains(document.activeElement))) return;   // 正在翻目录时不抢滚动
+    const y = li.offsetTop - tocL.offsetTop; if (force || y < tocL.scrollTop + 40 || y > tocL.scrollTop + tocL.clientHeight - 80) tocL.scrollTop = y - tocL.clientHeight * .38;
+  }
+  function jump(k) { pin = null; goTo(D.toc[k].p); stash(); }
+  function hop(d) {
+    const T = D.toc, p = T[ck].p; let k = ck; do k += d; while (T[k] && T[k].p === p);
+    T[k] ? jump(k) : toast(d > 0 ? '已经是最后一章了' : '已经是第一章了');
+  }
+  const back = () => art.focus({ preventScroll: true });   // 焦点还给正文，空格和方向键才会翻页
+  on(tocL, 'click', e => { const x = e.target.closest('[data-k]'); if (!x) return; jump(+x.dataset.k); if (innerWidth < 1000) side(false); back(); });
+  const rove = (list, e) => { if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; e.preventDefault(); const all = [...list.querySelectorAll('li:not([hidden])>button')], i = all.indexOf(document.activeElement); (all[i + (e.key === 'ArrowDown' ? 1 : -1)] || all[i] || all[0])?.focus(); };
+  on(tocL, 'keydown', e => rove(tocL, e));
+  on($('#filter'), 'input', e => {
+    const q = e.target.value.trim().toLowerCase(), n = /^\d+$/.test(q) ? +q : NaN;
+    D.toc.forEach((x, i) => tocL.children[i].hidden = !!q && !(x.t.toLowerCase().includes(q) || x.n === n)); if (!q) markToc(true);
+  });
+  on($('#filter'), 'keydown', e => { if (e.isComposing) return; if (e.key === 'Enter') tocL.querySelector('li:not([hidden])>button')?.click(); if (e.key === 'ArrowDown') { e.preventDefault(); tocL.querySelector('li:not([hidden])>button')?.focus(); } });
+  on($('#ruleF'), 'submit', async e => {
+    e.preventDefault(); const v = $('#ruleI').value.trim();
+    try { new RegExp(v); } catch { $('#ruleE').textContent = '这条正则表达式写得不完整，检查一下括号。'; return; }
+    await setBook({ rule: v }); parse(atNow());
+  });
+
+  function side(show, tab, quiet) {
+    const el = $('#side'); el.hidden = !show; body.classList.toggle('side', show); $('[data-do=toc]').setAttribute('aria-expanded', show);
+    if (tab) for (const t of 'TF') { $('#tab' + t).setAttribute('aria-selected', t === tab); $('#pane' + t).hidden = t !== tab; }
+    if (!quiet && innerWidth >= 1000) { S.side = show; save(); }
+    if (show && innerWidth < 1000) panel(false);
+    if (show && tab !== 'F') markToc(true);
+    if (!show || tab === 'T') paintHits();
+  }
+  const sideTab = () => $('#side').hidden ? '' : $('#paneF').hidden ? 'T' : 'F';
+
+  /* ---------- 全文搜索 ---------- */
+  const none = (q = '') => ({ q, hits: [], n: 0, i: -1, from: 0 }), PAGE = 300;
+  let Q = none(), findT = 0;
+  const clearFind = () => { $('#q').value = ''; Q = none(); $('#hits').innerHTML = $('#qN').textContent = ''; };
+  function search() {
+    const q = $('#q').value.trim(); Q = none(q);
+    if (q) {
+      const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+      D.paras.forEach((s, p) => { re.lastIndex = 0; for (let m; (m = re.exec(s));) { Q.n++; if (Q.hits.length < 3e5) Q.hits.push([p, m.index, m[0].length]); } });
+      const at = Q.hits.findIndex(h => h[0] >= now.p); Q.i = at < 0 ? -1 : at - 1;   // 回车从眼前的位置往后找
+    }
+    drawHits(Q.i + 1); $('#qN').textContent = !q ? '' : Q.n ? `共 ${Q.n} 处` : '没有找到';
+    paintHits();
+  }
+  function drawHits(k) {                     // 结果很多时，只列第 k 处附近的一页
+    const all = Q.hits.length; Q.from = all > PAGE ? clamp(k - 20, 0, all - PAGE) : 0; const to = Math.min(all, Q.from + PAGE);
+    const more = (k, t) => `<li><button type="button" class="link" data-more="${k}">${t}</button></li>`;
+    $('#hits').innerHTML = (Q.from ? more(Q.from - PAGE + 20, `前面还有 ${Q.from} 处`) : '') + Q.hits.slice(Q.from, to).map(([p, i, n], j) => { const s = D.paras[p], x = Math.max(0, i - 14); return `<li><button type="button" data-h="${Q.from + j}"><small>${esc(D.toc[find(D.toc, p, y => y.p)].t)}</small>${x ? '…' : ''}${esc(s.slice(x, i))}<mark>${esc(s.slice(i, i + n))}</mark>${esc(s.slice(i + n, i + n + 30))}${i + n + 30 < s.length ? '…' : ''}</button></li>`; }).join('') + (to < all ? more(to + 20, `后面还有 ${all - to} 处`) : '');
+    seeHit(k);
+  }
+  function seeHit(k) { const x = $(`#hits [data-h="${k}"]`), l = $('#hits'); if (!x) return; const t = x.offsetTop - l.offsetTop; if (t < l.scrollTop || t + x.offsetHeight > l.scrollTop + l.clientHeight) l.scrollTop = t - l.clientHeight * .3; }
+  function rangeOf([p, i, n]) {
+    const el = elOf(p); if (!el) return; const w = document.createTreeWalker(el, 4), r = document.createRange(); let c = 0, s = false;
+    for (let x; (x = w.nextNode()); c += x.length) { if (!s && i < c + x.length) { r.setStart(x, i - c); s = true; } if (s && i + n <= c + x.length) { r.setEnd(x, i + n - c); return r; } }
+  }
+  function paintHits() {
+    if (!self.Highlight || !CSS.highlights) return; CSS.highlights.clear(); if (sideTab() !== 'F' || !Q.hits.length || !b) return;
+    const from = B[a][0], to = B[b - 1][1], all = new Highlight(), one = new Highlight(); let k = find(Q.hits, from - 1, h => h[0]); one.priority = 1;
+    for (; k < Q.hits.length && Q.hits[k][0] < to; k++) { const r = rangeOf(Q.hits[k]); if (r) (k === Q.i ? one : all).add(r); }
+    CSS.highlights.set('hit', all); CSS.highlights.set('now', one);
+  }
+  function toHit(k) {
+    if (!Q.hits.length) return; Q.i = (k + Q.hits.length) % Q.hits.length; const h = Q.hits[Q.i], y = innerHeight * .36; pin = null;
+    goTo(h[0], h[1] / D.paras[h[0]].length, y); const r = rangeOf(h); if (r) scrollBy(0, Math.round(r.getBoundingClientRect().top - y)); where(); paintHits(); stash();
+    if (!$(`#hits [data-h="${Q.i}"]`)) drawHits(Q.i); $('#hits [aria-current]')?.removeAttribute('aria-current');
+    $(`#hits [data-h="${Q.i}"]`)?.setAttribute('aria-current', 'true'); seeHit(Q.i); $('#qN').textContent = `第 ${Q.i + 1} 处，共 ${Q.n} 处`;
+  }
+  on($('#q'), 'input', () => { clearTimeout(findT); findT = setTimeout(search, 220); });
+  on($('#q'), 'keydown', e => { if (e.key !== 'Enter' || e.isComposing) return; e.preventDefault(); clearTimeout(findT); if (Q.q !== $('#q').value.trim()) search(); toHit(Q.i + (e.shiftKey ? -1 : 1)); });
+  on($('#hits'), 'click', e => { const m = e.target.closest('[data-more]'); if (m) { drawHits(+m.dataset.more); return; } const x = e.target.closest('[data-h]'); if (x) { toHit(+x.dataset.h); if (innerWidth < 1000) side(false); } });
+  on($('#hits'), 'keydown', e => rove($('#hits'), e));
+  function openFind() { const s = String(getSelection()).trim(); side(true, 'F', true); if (s && s.length <= 40 && !s.includes('\n')) { $('#q').value = s; search(); } $('#q').focus(); $('#q').select(); }
+
+  const endFind = () => side(S.side && innerWidth >= 1000, 'T', true);   // 关掉搜索，目录原来开着就回到目录
+
+  /* ---------- 设置面板 ---------- */
+  // “CSS 字体名|这台 Mac 上显示的名字”。列表里没装的会自动隐藏
+  const FONTS = {
+    cf: [['黑体', 'PingFang SC|苹方-简,Hiragino Sans GB|冬青黑体简体中文,Heiti SC|黑体-简,STHeiti|华文黑体,Lantinghei SC|兰亭黑-简,Hei|Hei,Source Han Sans SC|思源黑体,Noto Sans CJK SC|Noto Sans CJK 简体,Noto Sans SC|Noto Sans 简体,HarmonyOS Sans SC|鸿蒙黑体,MiSans|MiSans,Alibaba PuHuiTi 3.0|阿里巴巴普惠体,Microsoft YaHei|微软雅黑,SimHei|中易黑体,Arial Unicode MS|Arial Unicode MS'],
+      ['宋体', 'Songti SC|宋体-简,STSong|华文宋体,SimSong|简宋,Source Han Serif SC|思源宋体,Noto Serif CJK SC|Noto Serif CJK 简体,Noto Serif SC|Noto Serif 简体,SimSun|中易宋体,NSimSun|新宋体'],
+      ['楷体', 'Kaiti SC|楷体-简,STKaiti|华文楷体,Kai|Kai,LXGW WenKai|霞鹜文楷,LXGW WenKai GB|霞鹜文楷 GB,KaiTi|中易楷体,KaiTi_GB2312|楷体_GB2312'],
+      ['仿宋', 'STFangsong|华文仿宋,FangSong_GB2312|仿宋_GB2312,FangSong|中易仿宋'],
+      ['圆体、手写和书法', 'Yuanti SC|圆体-简,Xingkai SC|行楷-简,Weibei SC|魏碑-简,Libian SC|隶变-简,Baoli SC|报隶-简,HanziPen SC|翩翩体-简,Hannotate SC|手札体-简,Yuppy SC|雅痞-简,LingWai SC|凌慧体-简,Wawati SC|娃娃体-简'],
+      ['繁体字体，缺的简体字用苹方补', 'PingFang TC|苹方-繁,PingFang HK|苹方-港,Songti TC|宋体-繁,LiSong Pro|儷宋 Pro,Apple LiSung|蘋果儷細宋,Kaiti TC|楷体-繁,BiauKaiTC|標楷體-繁,BiauKaiHK|標楷體-港澳,DFKai-SB|標楷體,Heiti TC|黑体-繁,LiHei Pro|儷黑 Pro,Apple LiGothic|蘋果儷中黑,Hiragino Sans TC|冬青黑体繁体中文,Hiragino Sans CNS|冬青黑体繁体中文 CNS,Lantinghei TC|兰亭黑-繁,Yuanti TC|圆体-繁,Xingkai TC|行楷-繁,Weibei TC|魏碑-繁,Libian TC|隶变-繁,Baoli TC|报隶-繁,HanziPen TC|翩翩体-繁,Hannotate TC|手札体-繁,Yuppy TC|雅痞-繁,LingWai TC|凌慧体-繁,Wawati TC|娃娃体-繁,Microsoft JhengHei|微軟正黑體,PMingLiU|新細明體'],
+      ['日文字体，缺的简体字用苹方补', 'Hiragino Mincho ProN|ヒラギノ明朝,Hiragino Sans|ヒラギノ角ゴ,Hiragino Maru Gothic ProN|ヒラギノ丸ゴ,YuMincho|游明朝,YuGothic|游ゴシック,Klee|クレー,Toppan Bunkyu Mincho|凸版文久明朝,Toppan Bunkyu Gothic|凸版文久ゴシック']],
+    ef: [['', '|和中文用同一种字体'],
+      ['衬线', 'Georgia,Palatino,Times New Roman,Times,Baskerville,Charter,Iowan Old Style,Athelas,Hoefler Text,Cochin,Big Caslon,Adobe Caslon Pro,Didot,Bodoni 72,Bodoni 72 Oldstyle,STIX Two Text,PT Serif,PT Serif Caption,Superclarendon,Rockwell,American Typewriter'],
+      ['无衬线', 'system-ui|SF Pro（系统字体）,Helvetica Neue,Helvetica,Avenir,Avenir Next,Avenir Next Condensed,Seravek,Gill Sans,Optima,Futura,Lato,PT Sans,PT Sans Caption,PT Sans Narrow,Lucida Grande,Verdana,Tahoma,Trebuchet MS,Geneva,Galvji,Skia,Arial,Arial Narrow,Arial Black,Arial Rounded MT Bold,Microsoft Sans Serif,DIN Alternate,DIN Condensed,Impact,Inter,Roboto,Open Sans,Source Sans 3'],
+      ['等宽', 'Menlo,Monaco,SF Mono,Courier New,Courier,Andale Mono,PT Mono,JetBrains Mono,Fira Code,Source Code Pro,Consolas'],
+      ['手写和装饰', 'Bradley Hand,Noteworthy,Marker Felt,Chalkboard,Chalkboard SE,Chalkduster,Comic Sans MS,Snell Roundhand,Savoye LET,Apple Chancery,Brush Script MT,SignPainter,Zapfino,Papyrus,Luminari,Trattatello,Herculanum,Copperplate,Phosphate,Party LET,Academy Engraved LET,Bodoni 72 Smallcaps']],
+  };
+  for (const k in FONTS) FONTS[k] = FONTS[k].map(([g, l]) => [g, l.split(',').map(x => { const [f, n] = x.split('|'); return [f, n || f]; })]);
+  const MAC = window.macFonts;               // Mac 应用给的字体信息：own 是自己装的，fake 是没装却会被顶替的；浏览器里没有
+  if (MAC) for (const k in FONTS) {          // 自己装的、上面表里又没有的，单列一组
+    const have = new Set(FONTS[k].flatMap(([, l]) => l.map(x => x[0]))), more = MAC.own.filter(x => x.zh === (k === 'cf') && !have.has(x.f)).map(x => [x.f, x.n]);
+    if (more.length) FONTS[k].splice(k === 'ef' ? 1 : 0, 0, ['自己装的字体', more]);
+  }
+  const hasFont = (() => {                   // 换上这个字体后宽度有变化，说明本机装了
+    const low = l => new Set(l.map(x => x.toLowerCase())), fake = low(MAC ? MAC.fake : []), own = low(MAC ? MAC.own.flatMap(x => [x.f, x.n]) : []);
+    const c = document.createElement('canvas').getContext('2d'), w = f => (c.font = '72px ' + f, c.measureText('mmmmmlli10OQg@&').width), base = ['monospace', 'serif', 'sans-serif'], memo = new Map(); let ref;
+    return n => { if (!n || n === 'system-ui' || own.has(n.toLowerCase())) return true; if (fake.has(n.toLowerCase())) return false; if (!memo.has(n)) { ref = ref || base.map(w); memo.set(n, base.some((x, i) => w(`"${n}",${x}`) !== ref[i])); } return memo.get(n); };
+  })();
+  const fontName = k => { for (const [, l] of FONTS[k]) for (const [f, n] of l) if (f === S[k]) return n; return S[k]; };
+  const ffBtn = k => $(`[data-font=${k}]`);
+  function drawFont(k) { const x = ffBtn(k); x.textContent = fontName(k); x.style.fontFamily = `${S[k] ? fam(S[k]) + ',' : ''}var(--cf)`; x.setAttribute('aria-label', `${k === 'cf' ? '中文' : '英文'}字体：${fontName(k)}`); }
+  function fontList(k, show) {
+    const box = $(`#${k}L`), o = show ?? box.hidden; ffBtn(k).setAttribute('aria-expanded', o); box.hidden = !o; if (!o) return;
+    const known = FONTS[k].some(([, l]) => l.some(([f]) => f === S[k])), groups = known ? FONTS[k] : [['自己添加的', [[S[k], S[k]]]], ...FONTS[k]];
+    box.innerHTML = `<div class="fl" role="radiogroup" aria-label="${k === 'cf' ? '中文' : '英文'}字体">` + groups.map(([g, l]) => { const h = l.filter(([f]) => hasFont(f)); return h.length ? (g && `<h4>${g}</h4>`) + h.map(([f, n]) => `<label style="font-family:${f ? esc(fam(f)) + ',' : ''}var(--cf)"><input type="radio" name="${k}" value="${esc(f)}"${f === S[k] ? ' checked' : ''}><span>${esc(n)}</span>${k === 'cf' ? '<em>永和九年</em>' : ''}</label>`).join('') : ''; }).join('')
+      + `</div><form class="oth"><input type="text" id="${k}O" aria-label="其他字体的名字" placeholder="其他字体，输入名字" autocomplete="off" spellcheck="false"><button class="link">使用</button><p role="status"></p></form>`;
+    const c = box.querySelector(':checked'), l = box.firstChild; if (c) l.scrollTop = c.parentNode.offsetTop - 120;
+  }
+  for (const k of ['cf', 'ef']) {
+    on(ffBtn(k), 'click', () => fontList(k)); const box = $(`#${k}L`);
+    on(box, 'change', e => { if (e.target.type === 'radio') { S[k] = e.target.value; fonts(); } });
+    on(box, 'submit', e => { e.preventDefault(); const n = $(`#${k}O`).value.trim().replace(/["\\;{}<>]/g, ''); if (!n) return; if (!hasFont(n)) { box.querySelector('p').textContent = `这台电脑上没找到叫“${n}”的字体。名字要和“字体册”里显示的一致。`; return; } S[k] = n; fonts(); fontList(k, true); });
+    on(box, 'keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); fontList(k, false); ffBtn(k).focus(); } });
+  }
+  function fonts() { drawFont('cf'); drawFont('ef'); type(); relayout(); save(); }
+
+  const UNITS = { cs: v => v + ' px', es: v => v + ' px', lh: v => (+v).toFixed(2).replace(/0$/, '') + ' 倍', ps: v => +v ? (+v).toFixed(1) + ' 字高' : '无', tw: v => `${v} px，每行约 ${Math.floor(Math.min(v, colW || v) / S.cs)} 字` };
+  function drawSet() {
+    for (const k in UNITS) { const r = $('#' + k); r.value = S[k]; r.style.setProperty('--v', (S[k] - r.min) / (r.max - r.min) * 100 + '%'); r.previousElementSibling.textContent = UNITS[k](S[k]); r.setAttribute('aria-valuetext', UNITS[k](S[k])); }
+    for (const k of ['ind', 'jus']) $('#' + k).checked = S[k];
+  }
+  let sizeR = 0;
+  const sized = () => { type(); sizeR = sizeR || requestAnimationFrame(() => { sizeR = 0; relayout(); }); save(); };
+  for (const k in UNITS) { on($('#' + k), 'input', e => { S[k] = +e.target.value; sized(); }); on($('#' + k), 'pointerup', e => setTimeout(() => e.target.blur())); }
+  for (const k of ['ind', 'jus']) on($('#' + k), 'change', e => { S[k] = e.target.checked; sized(); });
+  function zoom(d) { const c = clamp(S.cs + d, 12, 60), e = clamp(S.es + d, 10, 60); if (c === S.cs || e === S.es) return; S.cs = c; S.es = e; sized(); }
+
+  $('#pp').innerHTML = PAPERS.map(([n, p, i]) => `<label><input type="radio" name="paper" value="${p}"><i style="--b:${p};--f:${i}">永</i><em>${n}</em></label>`).join('');
+  on($('#pp'), 'change', e => { S.paper = e.target.value; S.ink = ''; paint(); save(); });
+  on($('#paperC'), 'input', e => { S.paper = e.target.value; S.ink = ''; paint(); save(); });
+  on($('#inkC'), 'input', e => { S.ink = e.target.value; paint(); save(); });
+  on(night, 'change', paint); new MutationObserver(paint).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+
+  const ENC = [['utf-8', 'UTF-8'], ['gb18030', 'GBK / GB18030'], ['big5', 'Big5（繁体）'], ['utf-16le', 'UTF-16 LE'], ['utf-16be', 'UTF-16 BE'], ['shift_jis', 'Shift_JIS（日文）'], ['euc-kr', 'EUC-KR（韩文）']];
+  function drawEnc() { const n = (ENC.find(x => x[0] === enc) || [])[1]; $('#enc').innerHTML = `<option value="">自动识别${book.enc ? '' : `：${n}`}</option>` + ENC.map(([v, t]) => `<option value="${v}">${t}</option>`).join(''); $('#enc').value = book.enc || ''; $('#mode').value = D.mode; }
+  on($('#enc'), 'change', async e => { const r = atNow() / D.total; await setBook({ enc: e.target.value }); decode(); parse(Math.round(r * text.length)); });
+  on($('#mode'), 'change', async e => { const at = atNow(); await setBook({ mode: e.target.value }); parse(at); });
+
+  function panel(show) {
+    const el = $('#set'); show = show ?? el.hidden; el.hidden = !show; body.classList.toggle('set', show); $('.bar [data-do=set]').setAttribute('aria-expanded', show);
+    if (show) { drawSet(); drawFont('cf'); drawFont('ef'); if (innerWidth < 1000) side(false, null, true); } else { fontList('cf', false); fontList('ef', false); }
+  }
+
+  /* ---------- 动作和快捷键 ---------- */
+  const DO = {
+    home, pick: () => $('#file').click(), prev: () => hop(-1), next: () => hop(1), less: () => zoom(-1), more: () => zoom(1), set: () => panel(), find: () => sideTab() === 'F' ? endFind() : openFind(),
+    toc: () => sideTab() === 'F' ? side(true, 'T') : side($('#side').hidden, 'T'), tabT: () => side(true, 'T', true), tabF: () => { side(true, 'F', true); $('#q').focus(); },
+    rule: b => { const f = $('#ruleF'); f.hidden = !f.hidden; b.setAttribute('aria-expanded', !f.hidden); if (!f.hidden) $('#ruleI').focus(); }, ruleX: async () => { await setBook({ rule: '' }); parse(atNow()); },
+    inkX: () => { S.ink = ''; paint(); save(); }, reset: () => { Object.assign(S, DEF, { side: S.side }); paint(); type(); relayout(); drawSet(); drawFont('cf'); drawFont('ef'); fontList('cf', false); fontList('ef', false); save(); toast('已恢复默认设置'); },
+    async help() { const g = await Store.get('guide'); if (!g) await Store.put(GM, new ArrayBuffer(1)); open('guide'); },
+  };
+  on(document, 'click', e => { const x = e.target.closest('[data-do]'); if (!x) return; DO[x.dataset.do](x); if (book && x.closest('.bar') && x.dataset.do !== 'find') back(); });
+  on(document, 'keydown', e => {
+    if (e.isComposing) return; const cmd = e.metaKey || e.ctrlKey, k = e.key.toLowerCase(), field = /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName);
+    if (cmd && !e.altKey && k === 'o') { e.preventDefault(); $('#file').click(); return; }
+    if (!book) return; wake();
+    if (cmd && !e.altKey && !e.shiftKey && k === 'f') { e.preventDefault(); openFind(); return; }
+    if (k === 'escape') { if (sideTab() === 'F') endFind(); else if (!$('#set').hidden) panel(false); else if (innerWidth < 1000) side(false); back(); return; }
+    if (cmd || e.altKey || field) return;
+    const f = { arrowleft: DO.prev, arrowright: DO.next, t: DO.toc, s: DO.set, '+': DO.more, '=': DO.more, '-': DO.less, '_': DO.less }[k]; if (f) { e.preventDefault(); f(); }
+  });
+  let idleT = 0;                             // 鼠标不动时工具栏淡出
+  const wake = () => { body.classList.remove('idle'); clearTimeout(idleT); if (book && matchMedia('(hover:hover)').matches) idleT = setTimeout(() => { if (book && $('#set').hidden) body.classList.add('idle'); }, 2600); };
+  on(window, 'mousemove', wake, { passive: true });
+  on($('main'), 'click', () => { if (innerWidth < 1000) { side(false); panel(false); } });
+
+  /* ---------- 启动 ---------- */
+  const GM = { id: 'guide', name: '使用说明.txt', title: '使用说明' };
+  if (!CSS.supports('scrollbar-color', 'auto')) {   // WebKit 的常驻滚动条有一条白底，换成纸张颜色；自动隐藏的那种不用动
+    const x = document.createElement('div'); x.style.cssText = 'position:fixed;width:50px;height:50px;overflow:scroll;visibility:hidden'; body.append(x);
+    root.classList.toggle('sb', x.offsetWidth > x.clientWidth); x.remove();
+  }
+  const boot = (async () => {
+    paint(); type(); const slow = setTimeout(() => { $('#busy').textContent = '正在取书架'; $('#busy').hidden = false; }, 600);
+    await Store.open(); clearTimeout(slow); $('#busy').hidden = true;
+    if (!ls.get('seeded')) { await Store.put(GM, new ArrayBuffer(1)); ls.set('seeded', 1); }
+    if (window.openTxtSoon) return;          // Mac 应用带着文件启动：直接等那个文件，不先闪一下上次那本
+    const last = ls.get('last'); if (!(last && await open(last, true))) await home();
+  })();
+  window.openTxt = add;                      // 给 Mac 应用用：交进 File 数组，打开后返回
+}
+</script>
+</body>
+</html>

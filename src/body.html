@@ -1,0 +1,72 @@
+<div id="home" hidden>
+  <button id="cover" type="button"><span class="in"><span class="slip"><b id="cvT"></b><span class="seal" id="cvS"></span></span><span class="go"><b id="cvG"></b><span id="cvC"></span></span></span></button>
+  <div class="desk">
+    <header><h1>iTXT</h1><button type="button" class="link" data-do="help">使用说明</button></header>
+    <div class="open"><button type="button" class="pri" data-do="pick">打开 TXT 文件</button><p>也可以把文件拖进窗口，一次拖几个都行</p></div>
+    <h2>书架</h2>
+    <ul id="shelf"></ul>
+    <p id="none" hidden>书架是空的。打开过的书会留在这里，下次接着读。</p>
+    <p class="note">文件只在本机处理和保存，不会上传，也不会改动原文件。</p>
+  </div>
+</div>
+
+<div id="reader" hidden>
+  <header class="bar">
+    <div><button type="button" data-do="home">书架</button><button type="button" data-do="toc" title="显示或隐藏目录（T）" aria-expanded="false" aria-controls="side">目录</button></div>
+    <div><button type="button" class="step" data-do="prev" title="上一章（←）" aria-label="上一章">‹</button><span id="now"></span><button type="button" class="step" data-do="next" title="下一章（→）" aria-label="下一章">›</button></div>
+    <div><span id="pct"></span><button type="button" data-do="find" title="搜索全文（⌘F）">搜索</button><button type="button" class="opt" data-do="less" title="字小一点（−）" aria-label="字小一点">A−</button><button type="button" class="opt" data-do="more" title="字大一点（+）" aria-label="字大一点">A+</button><button type="button" data-do="set" title="打开或关闭设置（S）" aria-expanded="false" aria-controls="set">设置</button></div>
+  </header>
+
+  <aside id="side" aria-label="目录和搜索" hidden>
+    <h2 id="bk"></h2>
+    <div class="tabs" role="tablist"><button type="button" role="tab" id="tabT" aria-controls="paneT" data-do="tabT">目录</button><button type="button" role="tab" id="tabF" aria-controls="paneF" data-do="tabF">搜索</button></div>
+    <div class="pane" id="paneT" role="tabpanel" aria-labelledby="tabT">
+      <input type="search" id="filter" placeholder="筛选章节，可以只输数字" aria-label="筛选章节" autocomplete="off" spellcheck="false">
+      <ol id="toc"></ol>
+      <div class="foot"><span id="tocN"></span><button type="button" class="link" data-do="rule" aria-expanded="false" aria-controls="ruleF">识别规则</button></div>
+      <form id="ruleF" hidden>
+        <label for="ruleI">用正则表达式指定哪些行是标题</label>
+        <input type="text" id="ruleI" placeholder="^第.+章" autocomplete="off" spellcheck="false">
+        <div><button class="link">应用</button><button type="button" class="link" data-do="ruleX">恢复自动识别</button></div>
+        <p id="ruleE" role="status"></p>
+      </form>
+    </div>
+    <div class="pane" id="paneF" role="tabpanel" aria-labelledby="tabF" hidden>
+      <input type="search" id="q" placeholder="搜索全文，回车看下一处" aria-label="搜索全文" autocomplete="off" spellcheck="false">
+      <p id="qN" role="status"></p>
+      <ol id="hits"></ol>
+    </div>
+  </aside>
+
+  <main><div id="gauge"></div><article id="text" tabindex="-1"><div id="top"></div><div id="bot"></div></article><div id="tail">全文完</div></main>
+
+  <aside id="set" aria-label="阅读设置" hidden>
+    <header><h2>阅读设置</h2><button type="button" class="link" data-do="set">关闭</button></header>
+    <section><h3>背景</h3>
+      <div class="pp" id="pp" role="radiogroup" aria-label="背景颜色"></div>
+      <div class="own"><label>自选背景<input type="color" id="paperC"></label><label>文字<input type="color" id="inkC"></label><button type="button" class="link" id="inkX" data-do="inkX">文字恢复自动</button></div>
+    </section>
+    <section><h3>中文</h3>
+      <button type="button" class="ff" data-font="cf" aria-expanded="false"></button><div class="fonts" id="cfL" hidden></div>
+      <div class="sl"><label for="cs">字号</label><output for="cs"></output><input type="range" id="cs" min="12" max="60"></div>
+    </section>
+    <section><h3>英文和数字</h3>
+      <button type="button" class="ff" data-font="ef" aria-expanded="false"></button><div class="fonts" id="efL" hidden></div>
+      <div class="sl"><label for="es">字号</label><output for="es"></output><input type="range" id="es" min="10" max="60"></div>
+    </section>
+    <section><h3>版面</h3>
+      <div class="sl"><label for="lh">行距</label><output for="lh"></output><input type="range" id="lh" min="1" max="3.2" step="0.05"></div>
+      <div class="sl"><label for="ps">段距</label><output for="ps"></output><input type="range" id="ps" min="0" max="3" step="0.1"></div>
+      <div class="sl"><label for="tw">正文宽度</label><output for="tw"></output><input type="range" id="tw" min="320" max="1600" step="20"></div>
+      <div class="ck"><label><input type="checkbox" id="ind">首行缩进</label><label><input type="checkbox" id="jus">两端对齐</label></div>
+    </section>
+    <section><h3>这本书</h3>
+      <div class="kv"><label for="enc">编码</label><select id="enc"></select><label for="mode">排版</label><select id="mode"><option value="tidy">整理段落</option><option value="raw">保留原样</option></select></div>
+    </section>
+    <section><button type="button" class="link" data-do="reset">恢复默认设置</button></section>
+  </aside>
+</div>
+
+<input type="file" id="file" multiple accept=".txt,.text,.md,.log,text/plain" hidden>
+<div id="busy" hidden></div><div id="drop" hidden>松开鼠标，打开文件</div><div id="toast" role="status" hidden></div>
+<noscript>这个阅读器需要启用 JavaScript。</noscript>
