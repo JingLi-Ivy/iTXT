@@ -12,5 +12,5 @@ d.go = { w.callAsyncJavaScript(js, arguments: [:], in: nil, in: .page) { r in
   let s = WKSnapshotConfiguration(); w.takeSnapshot(with: s) { img, _ in
     if let t = img?.tiffRepresentation, let b = NSBitmapImageRep(data: t), let p = b.representation(using: .png, properties: [:]) { try? p.write(to: URL(fileURLWithPath: a[3])) }; exit(0) } } }
 w.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
-DispatchQueue.main.asyncAfter(deadline: .now() + 40) { w.evaluateJavaScript("(window.__out||[]).join('\\n')") { r, _ in print("超时，已完成：\n\(r ?? "")"); exit(2) } }
+DispatchQueue.main.asyncAfter(deadline: .now() + 90) { w.evaluateJavaScript("(window.__out||[]).join('\\n')") { r, _ in print("超时，已完成：\n\(r ?? "")"); exit(2) } }
 NSApplication.shared.run()

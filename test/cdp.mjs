@@ -11,7 +11,8 @@ export async function launch({ width = 1440, height = 900, dpr = 1, profile, fla
   if (existsSync(portFile)) rmSync(portFile);
   const proc = spawn(BIN, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${dir}`, '--no-first-run', '--no-default-browser-check',
     '--disable-extensions', '--disable-sync', '--disable-background-networking', '--hide-scrollbars=false', `--window-size=${width},${height}`, ...flags, 'about:blank'], { stdio: 'ignore' });
-  for (let i = 0; i < 100 && !existsSync(portFile); i++) await sleep(100);
+  for (let i = 0; i < 300 && !existsSync(portFile); i++) await sleep(100);      // 电脑忙的时候，Chrome 要十几秒才起得来
+  if (!existsSync(portFile)) { proc.kill('SIGTERM'); if (!profile) rmSync(dir, { recursive: true, force: true }); throw new Error('Chrome 没有启动'); }
   await sleep(100);
   const [port] = readFileSync(portFile, 'utf8').split('\n');
   const page = async (url) => {

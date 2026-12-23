@@ -24,7 +24,7 @@ for x in N P; do                                 # 两份各有各的数据，�
 done
 
 go() {                                           # 哪一份  怎么结束  页面里跑的代码  [要打开的文件…]；输出代码的返回值
-  local x=$1 end=$2 js=$3 out=$tmp/$1.txt more=(); shift 3; [[ $x == N ]] && more=(-native 1)
+  local x=$1 end=$2 js=$3 out=$tmp/$1.txt more=(); shift 3; [[ $x == N ]] && more=(-native 1 -lib "$root/test/lib.mjs")
   rm -f "$out"; open -g -n -W -a "$tmp/iTXT-$x.app" "$@" --args -js "$js" -out "$out" -end $end $more; cat "$out"
 }
 check() { if [[ $2 == true ]]; then echo "✓ $1  $3"; else echo "✗ $1  $3"; bad=$((bad + 1)); fi }

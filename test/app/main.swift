@@ -34,7 +34,7 @@ final class TestApp: App {
   func nap(_ ms: UInt64) async { try? await Task.sleep(nanoseconds: ms * 1_000_000) }
   func key(_ c: String, _ code: UInt16, _ m: NSEvent.ModifierFlags = .command) {       // 按 AppKit 的次序：先窗口里的网页，再菜单
     let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: m, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, characters: c, charactersIgnoringModifiers: c, isARepeat: false, keyCode: code)!
-    if m.isEmpty { web.keyDown(with: e) } else if !window.performKeyEquivalent(with: e) { _ = NSApp.mainMenu!.performKeyEquivalent(with: e) }
+    if m.isEmpty || m == .shift { web.keyDown(with: e) } else if !window.performKeyEquivalent(with: e) { _ = NSApp.mainMenu!.performKeyEquivalent(with: e) }
   }
   func native(_ s: String) {
     guard arg("native") != nil else { return finish(s) }
@@ -61,6 +61,14 @@ final class TestApp: App {
       let menu = NSApp.mainMenu!.items.flatMap { $0.submenu!.items }.filter { $0.action == #selector(press(_:)) }
       ok("读书时菜单项都可用", menu.allSatisfy { validateMenuItem($0) }, "\(menu.count) 项")
       ok("拷贝、全选由网页接手", web.responds(to: #selector(NSText.copy(_:))) && web.responds(to: #selector(NSText.selectAll(_:))))
+      // 真实的空格键：没显示完整的那一行，要接着出现在下一屏最上面
+      let linesJS = try! String(contentsOfFile: arg("lib")!, encoding: .utf8), cut = linesJS.components(separatedBy: "export const LINES = `")[1].components(separatedBy: "`;")[0]
+      _ = await js("window.__lines = () => \(cut); window.__lost = []; document.querySelectorAll('#toc button')[300].click(); return ''"); await nap(500)
+      for dir in [1, 1, 1, 1, 1, -1, -1, -1, -1, -1] {
+        _ = await js("window.__a = __lines(); return ''"); key(" ", 49, dir > 0 ? [] : .shift); await nap(700)
+        _ = await js("const a = __a, z = __lines(), d = \(dir), f = d > 0 ? z.i : z.j, k = a.s.findIndex((_, n) => [0, 1, 2].every(x => a.s[n + x * d] === z.s[f + x * d])); __lost.push(k < 0 ? '?' : d > 0 ? k - a.j - 1 : a.i - k - 1); return ''")
+      }
+      let lost = await js("return __lost.join(' ')"); ok("空格往下、往回各翻 5 屏不漏行", lost.split(separator: " ").allSatisfy { Int($0).map { $0 <= 0 && $0 >= -2 } ?? false }, "每次漏掉的行数（负数是重复）：\(lost)")
       // 真实的滚轮事件：上下各滚一段，看文字移动量和滚轮量是否一致
       for (name, dy) in [("往下", Int32(-60)), ("往上", Int32(60))] {
         let r = await js("window.__e=[...document.querySelectorAll('#text section>*')].find(x=>x.getBoundingClientRect().top>\(dy < 0 ? 500 : 100)); window.__y=__e.getBoundingClientRect().top; window.__s=scrollY; window.__gap=0; window.__stop=0; (function t(){let y=57,last=57,max=0;for(const e of document.querySelectorAll('#text section>*')){const r=e.getBoundingClientRect();if(r.bottom<57||r.top>innerHeight)continue;max=Math.max(max,r.top-last);last=r.bottom}window.__gap=Math.max(__gap,max,innerHeight-last);window.__stop||requestAnimationFrame(t)})(); return ''"); _ = r

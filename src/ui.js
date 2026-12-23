@@ -92,7 +92,7 @@
     $('#cvG').textContent = !m ? '打开一本书' : m.pct ? '接着读' : '开始读'; $('#cvC').textContent = m ? m.ch || m.name : 'TXT 文件，编码自动识别';
   }
   async function home() {
-    stash(); ls.set('last', null); book = D = null; pin = null; panel(false);
+    stash(); ls.set('last', null); book = D = null; pin = null; rest = 0; panel(false);
     const pos = ls.get('pos', {});
     shelf = (await Store.all()).map(m => ({ ...m, ...pos[m.id] })).sort((a, b) => (b.t || 0) - (a.t || 0));
     $('#shelf').innerHTML = shelf.map((m, i) => `<li><button type="button" class="row" data-i="${i}"><b>${esc(m.title)}</b><i>${m.pct ? m.pct.toFixed(m.pct < 99.95 ? 1 : 0) + '%' : '未读'}</i><span>${esc(m.ch || '')}</span><span>${m.t ? ago(m.t) : ''}</span></button><button type="button" class="del" data-del="${i}" aria-label="从书架移除 ${esc(m.title)}">移除</button></li>`).join('');
@@ -193,7 +193,10 @@
     el.innerHTML = h; return el;
   }
   const elOf = p => { const i = find(B, p, x => x[0]), s = live.get(i); return s && s.children[p - B[i][0]]; };
-  function around(i) { const vh = innerHeight; let x = i, y = i + 1, u = 0, d = H[i] - vh; while (x > 0 && u < 2.5 * vh) u += H[--x]; while (y < B.length && d < 3 * vh) d += H[y++]; return [x, y]; }
+  function around(i, off = 0) {              // 视口顶端在第 i 块里、离块顶 off 像素时，上下各渲染到哪一块。大字、矮窗口时一块比几屏还高，不算 off 屏幕下方会空着
+    const vh = innerHeight; let x = i, y = i + 1, u = off, d = H[i] - off - vh;
+    while (x > 0 && u < 2.5 * vh) u += H[--x]; while (y < B.length && d < 3 * vh) d += H[y++]; return [x, y];
+  }
   function win(x, y, hold) {                 // 渲染 [x, y) 这些块；hold 时保证眼前的文字不动
     const q = hold && topPara(), el = q && elOf(q.p), was = el && el.getBoundingClientRect().top;
     for (const [i, s] of live) if (i < x || i >= y) { s.remove(); live.delete(i); }
@@ -209,12 +212,12 @@
     const vh = innerHeight, y = scrollY - art.offsetTop, t = K * PS[a], m = PS[b] - PS[a], n = B.length;
     if ((y + vh < t && a > 0) || (y > t + m && b < n)) {   // 拖动滚动条，落到了还没渲染的地方
       const px = y < t ? y / K : PS[n] - (t + m + K * (PS[n] - PS[b]) - y) / K; const end = scrollY + vh >= root.scrollHeight - 2;
-      win(...around(clamp(find(PS, Math.max(0, px)), 0, n - 1)));
+      const i = clamp(find(PS, Math.max(0, px)), 0, n - 1); win(...around(i, clamp(px - PS[i], 0, H[i])));
       if (end) scrollTo(0, root.scrollHeight); else if (K < 1) scrollTo(0, art.offsetTop + K * PS[a] + px - PS[a]);
       return;
     }
     const need = (calm ? 2 : .75) * vh;
-    if ((y - t < need && a > 0) || (t + m - y - vh < need && b < n)) { let i = a; while (i < b - 1 && t + PS[i + 1] - PS[a] <= y) i++; const [x, z] = around(i); if (x !== a || z !== b) win(x, z, true); }
+    if ((y - t < need && a > 0) || (t + m - y - vh < need && b < n)) { let i = a; while (i < b - 1 && t + PS[i + 1] - PS[a] <= y) i++; const [x, z] = around(i, Math.max(0, y - t - PS[i] + PS[a])); if (x !== a || z !== b) win(x, z, true); }
   }
   function topPara() {                       // 视口最上面正在读的那一段
     for (let i = a; i < b; i++) {
@@ -224,7 +227,11 @@
     }
     return { p: D.paras.length - 1, f: 1 };
   }
-  function goTo(p, f = 0, pad = PAD) { win(...around(find(B, p, x => x[0]))); const r = elOf(p).getBoundingClientRect(); scrollTo(0, Math.round(scrollY + r.top + f * r.height - pad)); where(); }
+  function goTo(p, f = 0, pad = PAD) {
+    const i = find(B, p, x => x[0]), y = () => { const r = elOf(p).getBoundingClientRect(); return r.top + f * r.height - pad; };
+    rest = 0; win(...around(i)); const w = around(i, Math.max(0, y() - live.get(i).getBoundingClientRect().top)); if (w[0] !== a || w[1] !== b) win(...w);   // 渲染出来才知道这一段在块里多深
+    scrollTo(0, Math.round(scrollY + y())); where();
+  }
   const goAt = at => { const p = find(D.off, at); goTo(p, clamp((at - D.off[p]) / (D.paras[p].length || 1), 0, 1)); };
   const atNow = () => D.off[now.p] + Math.round(now.f * D.paras[now.p].length);
   function relayout() {                      // 改了字号、行距、宽度：重排，但眼前读到的位置不变。要用滚动时记下的 now，此刻再量，文字已经按新尺寸移位了
@@ -245,9 +252,33 @@
   }); }, { passive: true });
   new ResizeObserver(() => { if (D && Math.abs($('#gauge').clientWidth - colW) >= 1) relayout(); }).observe($('#gauge'));
   if (document.fonts) on(document.fonts, 'loadingdone', relayout);   // Mac 应用里，自己装的字体是现交过来的，读完再按它重排
-  const leave = () => { if (D) { ensure(false); where(); } stash(); };   // 刚滚完就关掉时，滚动事件还没轮到处理，先补量一次再存
+  const leave = () => { if (D) { land(); ensure(false); where(); } stash(); };   // 刚滚完就关掉时，滚动事件还没轮到处理，先补量一次再存
   on(window, 'pagehide', leave); on(document, 'visibilitychange', () => { if (document.hidden) leave(); });
   history.scrollRestoration = 'manual';
+
+  /* ---------- 翻屏：没显示完整的那一行，要接着出现在下一屏最上面。浏览器自带的靠不住，WebKit 不给顶栏让位，会漏掉一行 ---------- */
+  let fly = 0, rest = 0, late = 0;           // 翻屏动画，还差多少像素没走完
+  function rows(el) {                        // 一段里每一行文字的上下边，不含行距
+    const r = document.createRange(), out = [], L = parseFloat(getComputedStyle(el).lineHeight); r.selectNodeContents(el);
+    for (const { top, bottom, width } of r.getClientRects()) {
+      const l = out[out.length - 1], m = (top + bottom) / 2; if (!width) continue;
+      if (l && Math.abs(m - l.m) < L / 2) { l.top = Math.min(l.top, top); l.bottom = Math.max(l.bottom, bottom); }   // 同一行里的中文和英文
+      else out.push({ top, bottom, m });
+    }
+    return out;
+  }
+  function land() { cancelAnimationFrame(fly); clearTimeout(late); if (rest) scrollBy(0, rest); rest = 0; }
+  function page(dir) {
+    land(); ensure(true);                    // 连着按时，上一屏先到位，再算下一屏
+    const vh = innerHeight, bar = $('.bar').offsetHeight, els = [...art.querySelectorAll('section>*')], cut = dir > 0 ? x => x.bottom > vh : x => x.top < bar, by = 2 * lineH(); let r;   // 贴着边的算没显示完整：宁可重复一行，不漏
+    if (dir > 0) els.push($('#tail')); else els.reverse();
+    for (const e of els) { const q = e.getBoundingClientRect(); if (dir > 0 ? q.bottom < vh - by : q.top > bar + by) continue; const l = rows(e); if (r = (dir > 0 ? l : l.reverse()).find(cut)) break; }   // 行距窄时，字会超出段落的框一点，所以边上多看几段
+    let d = r ? Math.round(dir > 0 ? r.top - PAD : r.bottom - vh + 10) : dir > 0 ? 0 : -scrollY;
+    if (r && d * dir < 1) d = dir * Math.round((vh - PAD) * .8);                  // 一行比一屏还高，按八成屏翻
+    if (!d) return; if (matchMedia('(prefers-reduced-motion:reduce)').matches) { scrollBy(0, d); return; }
+    const t0 = performance.now(), step = t => { const left = Math.round(d * (1 - clamp((t - t0) / 180, 0, 1)) ** 3); if (!rest) return; scrollBy(0, rest - left); rest = left; if (rest) fly = requestAnimationFrame(step); };
+    rest = d; fly = requestAnimationFrame(step); late = setTimeout(land, 400);    // 窗口被挡住时没有动画帧，到点直接到位
+  }
 
   /* ---------- 目录 ---------- */
   const tocL = $('#toc');
@@ -426,6 +457,10 @@
     if (cmd && !e.altKey && !e.shiftKey && k === 'f') { e.preventDefault(); openFind(); return; }
     if (k === 'escape') { if (sideTab() === 'F') endFind(); else if (!$('#set').hidden) panel(false); else if (innerWidth < 1000) side(false); back(); return; }
     if (cmd || e.altKey || field) return;
+    if (k === ' ' || k === 'pagedown' || k === 'pageup') {
+      if (e.target.closest('button,aside')) return;                               // 焦点在按钮上，空格是按下它；在侧栏里，翻的是侧栏
+      e.preventDefault(); if (!(e.repeat && rest)) page(k === 'pageup' || (k === ' ' && e.shiftKey) ? -1 : 1); return;
+    }
     const f = { arrowleft: DO.prev, arrowright: DO.next, t: DO.toc, s: DO.set, '+': DO.more, '=': DO.more, '-': DO.less, '_': DO.less }[k]; if (f) { e.preventDefault(); f(); }
   });
   let idleT = 0;                             // 鼠标不动时工具栏淡出
