@@ -12,10 +12,10 @@ The interface is in Chinese only. [What the labels mean](#what-the-labels-mean) 
 
 - **Fonts**: Chinese and Latin text each have their own font and size. You can use any font installed on your Mac; if one isn't listed, type its name.
 - **Layout**: Adjust the line spacing, paragraph spacing, text width and first-line indent. There are ten ready-made backgrounds, or you can pick your own color.
-- **Contents**: Headings such as 第一章, 第 12 回, 卷三 and Chapter 5 are recognized automatically. Click one to jump to it. If a book uses unusual headings, you can write your own rule.
+- **Contents**: Headings such as 第一章, 第 12 回, 卷三 and Chapter 5 are recognized automatically. Click one to jump to it. If a book uses unusual headings, you can write your own rule. After a jump, one click takes you back to the line you were reading.
 - **Encodings**: UTF-8, GBK, Big5 and UTF-16 are detected automatically. If the guess is wrong, you can switch by hand.
 - **Search**: Search the whole book and step through the matches.
-- **Shelf**: Books you've opened stay on the shelf, along with your place in each one.
+- **Shelf**: Books you've opened stay on the shelf, along with your place in each one. When a serial gets new chapters, just open the new file: you carry on from the same line, even if the file name has changed.
 - **Large files**: A novel of 5.08 million characters opens in under a second on a 2020 Intel Core i5 laptop. Each file can be up to 200 MB.
 
 Your files are processed and stored only on your own computer. Nothing is uploaded, and the original files are never modified.
@@ -50,6 +50,7 @@ The app has been tested on macOS 14. The app and the browser version each keep t
 | + − | Larger or smaller text |
 | T | Show or hide the contents |
 | S | Open or close the settings |
+| R | After a jump, go back to the line you were reading |
 | ⌘F | Search the book |
 | ⌘O | Open a file |
 | ⌥Space | Hide iTXT or bring it back, from any app. Mac app only, and iTXT has to be running |
@@ -68,6 +69,8 @@ If ⌥Space clashes with another app, you can turn it off in the iTXT menu in th
 | 使用说明 | Built-in guide, in Chinese |
 | **While reading** | |
 | 目录 | Contents |
+| 回到… | Back to the line you were reading before a jump. × dismisses it |
+| 不是同一本 | Not the same book: keep both on the shelf |
 | 筛选章节 | Filter chapters |
 | 识别规则 | Chapter rule: a regular expression that picks out the heading lines |
 | 搜索 | Search |

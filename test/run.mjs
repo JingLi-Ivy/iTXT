@@ -17,7 +17,7 @@ const one = async n => {
   const bad = s.split('\n').filter(l => l.startsWith('✗')), ok = (s.match(/^✓/gm) || []).length, wrong = c || bad.length; if (wrong) failed++;
   console.log(`${wrong ? '✗' : '✓'} ${n}  ${ok ? `通过 ${ok}，失败 ${bad.length}` : s.trim().split('\n')[0]}  ${((Date.now() - t) / 1000).toFixed(0)} 秒`); if (wrong) console.log(bad.join('\n') || s);
 };
-const all = ['core', 'place', 'big', 'large-type', 'paging', 'books', 'slow-db', 'huge', 'webkit', 'sandbox', 'search', 'fonts', 'limits', 'colors'], todo = process.argv.length > 2 ? process.argv.slice(2) : all;
+const all = ['core', 'place', 'big', 'large-type', 'paging', 'books', 'slow-db', 'huge', 'webkit', 'sandbox', 'search', 'fonts', 'limits', 'colors', 'trail', 'update'], todo = process.argv.length > 2 ? process.argv.slice(2) : all;
 for (const n of ['core', 'place']) if (todo.includes(n)) await one(n);          // place 要量拖滑块跟不跟手，单独跑
 const rest = todo.filter(n => !['core', 'place'].includes(n)); await Promise.all([1, 2, 3, 4].map(async () => { while (rest.length) await one(rest.shift()); }));
 console.log(failed ? `${failed} 组没通过` : '全部通过'); process.exit(failed ? 1 : 0);

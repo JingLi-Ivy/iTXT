@@ -73,6 +73,12 @@ final class TestApp: App {
         _ = await js("const a = __a, z = __lines(), d = \(dir), f = d > 0 ? z.i : z.j, k = a.s.findIndex((_, n) => [0, 1, 2].every(x => a.s[n + x * d] === z.s[f + x * d])); __lost.push(k < 0 ? '?' : d > 0 ? k - a.j - 1 : a.i - k - 1); return ''")
       }
       let lost = await js("return __lost.join(' ')"); ok("空格往下、往回各翻 5 屏不漏行", lost.split(separator: " ").allSatisfy { Int($0).map { $0 <= 0 && $0 >= -2 } ?? false }, "每次漏掉的行数（负数是重复）：\(lost)")
+      // 真实的 R 键：从目录跳走以后，回到刚才读的那一行
+      _ = await js("window.__top = () => { for (const e of document.querySelectorAll('#text section>*')) { const r = e.getBoundingClientRect(); if (r.bottom > 57 && r.height) return [e.textContent.slice(0, 16), Math.round(r.top)] } }; document.querySelectorAll('#toc button')[600].click(); return ''"); await nap(400)
+      _ = await js("if (!$('#ret').hidden) $('#ret [data-do=retX]').click(); scrollBy(0, 1600); return ''"); await nap(500); let n0 = await js("window.__t = __top(); return $('#now').textContent")
+      _ = await js("document.querySelectorAll('#toc button')[5].click(); return ''"); await nap(400); let tip = await js("return $('#ret').hidden ? '没有提示' : $('#ret b').textContent"), n1 = await js("return $('#now').textContent")
+      key("r", 15, []); await nap(400); let home = await js("const z = __top(); return String(__t[0] === z[0] && Math.abs(__t[1] - z[1]) < 15 && $('#ret').hidden) + ' ' + __t + ' → ' + z + ($('#ret').hidden ? '' : ' 还提示回到' + $('#ret b').textContent)")
+      ok("跳走以后显示回到哪一章，按 R 回到那一行", tip == n0 && n1 != n0 && home.hasPrefix("true"), "回到\(tip) ← \(n1)，\(home)")
       // 隐藏和呼出
       let sw = NSApp.mainMenu!.items[0].submenu!.items.first { $0.action == #selector(flip(_:)) }!; _ = validateMenuItem(sw); ok("快捷键登记成功，菜单里打着勾", hot != nil && sw.state == .on, sw.title)
       let y0 = await js("return String(Math.round(scrollY))"); hotPress(); await nap(600); let gone = NSApp.isHidden && !window.isVisible, h3 = await js("return String(document.hidden)"); ok("按一下就隐藏，页面也知道（会记下位置）", gone && h3 == "true", "应用隐藏 \(gone)，页面 \(h3)")

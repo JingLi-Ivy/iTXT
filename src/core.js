@@ -274,5 +274,34 @@ const Core = (() => {
   }
   const hash = b => { let h = 0x811c9dc5; for (let i = 0; i < b.length; i++) h = Math.imul(h ^ b[i], 0x01000193); return (h >>> 0).toString(36); };
 
-  return { detect, decode, notText, parse, toNum, rich, esc, latin, hash, score };
+  /* ---------- 认出同一本书的新版本 ---------- */
+  function top(b) {                          // 开头几十行的指纹，用来快速比对。太短的行不算
+    const h = b.subarray(0, 65536), u = new TextEncoder();
+    return [...new Set(decode(h, detect(h)).split('\n').map(x => x.trim()).filter(x => x.length > 11).slice(0, 30).map(x => hash(u.encode(x))))];
+  }
+  // b 是不是 a 的新版本：从 a 里均匀取 24 小段，几乎都要能在 b 里差不多的地方找到，结尾附近的也要有一半。
+  // 是的话返回一个函数，把 a 里的位置换算成 b 里同一句话的位置
+  function heir(a, b) {
+    const W = 32, end = Math.max(0, a.trimEnd().length - W), R = Math.round(5000 + a.length * .02), hit = []; let shift = 0, n = 0, tail = 0;
+    const look = (x, d) => {                 // a 里从 x 开始的一小段，在 b 里离预计位置最近的一处；没有是 -1
+      const s = a.slice(x, x + W), e = Math.max(0, x + d); if (new Set(s).size < 10) return NaN;   // 一串横线或空格到处都有，不能用来定位
+      if (b.startsWith(s, e)) return e;
+      const lo = Math.max(0, e - R), z = b.slice(lo, e + R + W); let y = -1;
+      for (let i = z.indexOf(s); i >= 0; i = z.indexOf(s, i + 1)) { if (y >= 0 && Math.abs(lo + i - e) >= Math.abs(y - e)) break; y = lo + i; }
+      return y;
+    };
+    for (let i = 0; i < 24; i++) {
+      let x = Math.round(end * i / 23), y = look(x, shift); for (let k = 0; k < 20 && isNaN(y) && x + W <= end; k++) y = look(x += W, shift);
+      if (isNaN(y)) continue; n++; if (y >= 0) { hit.push([x, y]); shift = y - x; }
+    }
+    for (let k = 0; k < 8; k++) if (look(Math.round(end - k * Math.min(200, end / 32)), shift) >= 0) tail++;
+    if (!n || hit.length < n * .8 || tail < 4) return null;
+    return at => {
+      const fit = v => Math.min(b.length, Math.max(0, v)); let d = hit[0][1] - hit[0][0]; for (const [x, y] of hit) if (x <= at) d = y - x;
+      for (const k of [0, 40, -40, 100, -100, 250, -250, 600, -600, 1500, -1500]) { const x = Math.min(end, Math.max(0, at + k)), y = look(x, d); if (y >= 0) return fit(y + at - x); }   // 刚好这一句改过，就用旁边的
+      return fit(at + d);
+    };
+  }
+
+  return { detect, decode, notText, parse, toNum, rich, esc, latin, hash, score, top, heir };
 })();

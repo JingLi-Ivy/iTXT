@@ -45,12 +45,14 @@ input::placeholder{color:var(--mute);opacity:1}
 .note{margin-top:auto;padding-top:36px;color:var(--mute);font-size:14px}
 
 /* 阅读 */
-.bar{position:fixed;z-index:3;top:0;left:var(--l);right:var(--r);height:48px;padding:0 clamp(6px,1.4vw,20px);display:grid;grid-template-columns:minmax(max-content,1fr) minmax(0,auto) minmax(max-content,1fr);align-items:center;gap:8px;background:var(--paper);color:var(--mute);transition:opacity .4s}
+.bar{container-type:inline-size;position:fixed;z-index:3;top:0;left:var(--l);right:var(--r);height:48px;padding:0 clamp(6px,1.4vw,20px);display:grid;grid-template-columns:minmax(max-content,1fr) minmax(0,auto) minmax(max-content,1fr);align-items:center;gap:8px;background:var(--paper);color:var(--mute);transition:opacity .4s}
 .bar>*{display:flex;align-items:center;justify-content:center}.bar>:first-child{justify-content:flex-start}.bar>:last-child{justify-content:flex-end}
 .bar button{height:44px;padding:0 10px;white-space:nowrap}.bar button:hover,.bar button[aria-expanded=true]{color:var(--ink)}
 #now{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:26em}
 #pct{padding:0 8px;font-variant-numeric:tabular-nums}
 .step{font-size:22px;line-height:1}
+#ret{display:flex;color:var(--accent)}#ret [data-do=ret]{display:flex;align-items:center;padding-right:3px;font-weight:600}#ret [data-do=ret]::before{content:"回到"}
+#ret b{font-weight:inherit;max-width:11em;overflow:hidden;text-overflow:ellipsis}#ret [data-do=retX]{padding:0 7px;font-size:19px}
 body.idle .bar:not(:hover):not(:focus-within){opacity:0}
 main{padding:0 var(--r) 0 var(--l)}
 #gauge,#text{width:min(var(--tw),100% - 2*clamp(18px,4vw,56px));margin:0 auto}
@@ -132,6 +134,8 @@ input[type=range]::-moz-range-track{height:3px;background:var(--line)}input[type
   .desk{padding-top:28px}
 }
 @media(max-width:680px){.bar .opt,#pct{display:none}.bar{gap:0;padding:0 4px}.bar button{padding:0 8px}}
+@container(max-width:700px){#ret b{display:none}#ret [data-do=ret]::before{content:"返回"}.bar:has(#ret:not([hidden])) .opt{display:none}}
+@container(max-width:460px){.bar:has(#ret:not([hidden])) #pct{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 html.sb::-webkit-scrollbar,.sb ::-webkit-scrollbar{width:14px;background:var(--paper)}.sb aside ::-webkit-scrollbar,.sb aside::-webkit-scrollbar{background:transparent}
 html.sb::-webkit-scrollbar-thumb,.sb ::-webkit-scrollbar-thumb{min-height:52px;border:4px solid transparent;border-radius:7px;background:color-mix(in srgb,var(--ink) 34%,transparent) padding-box}

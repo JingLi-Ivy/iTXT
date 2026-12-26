@@ -1,0 +1,39 @@
+// 点目录、搜索、换章、拖滚动条跳走以后，能回到刚才读的那一行；正常往下读时不出来打扰
+import { launch, sleep, U, OUT, T, done, openFile, TOP, NOW, until } from './lib.mjs';
+const rest = `(async()=>{for(let y=NaN,n=0;n<7;){await new Promise(r=>setTimeout(r,35));n=scrollY===y?n+1:0;y=scrollY}})()`;   // 等滚动停稳，页面也记下了位置
+const half = async go => { const b = await launch(); try { const p = await b.page(U); await openFile(p, 'big_gb18030.txt'); await sleep(200); await go(p, kit(p)); return p.errs; } finally { await b.close(); } };
+const kit = p => {
+  const ret = () => p.ev(`document.querySelector('#ret').hidden?'':document.querySelector('#ret b').textContent`), top = () => p.ev(TOP), now = () => p.ev(NOW), same = (x, y, d = 14) => !!x && !!y && x.t === y.t && Math.abs(x.y - y.y) <= d, J = JSON.stringify;
+  const toc = async k => { await p.ev(`document.querySelectorAll('#toc button')[${k}].click()`); await sleep(240); }, wheel = async dy => { for (let n = Math.abs(dy); n > 0; n -= 600) { await p.wheel(870, 450, Math.sign(dy) * Math.min(600, n)); await sleep(50); } await p.ev(rest); };
+  const key = async (k, vk, o = {}) => { await p.key(k, { vk, ...o }); await sleep(240); }, R = () => key('r', 82), clear = async () => { if (await ret()) { await p.click('#ret [data-do=retX]'); await sleep(100); } };
+  const find = async (s, n) => { await p.key('f', { code: 'KeyF', vk: 70, mods: 4 }); await p.ev(`(()=>{const e=document.querySelector('#q');e.value=${J(s)};e.dispatchEvent(new Event('input'))})()`); await sleep(500); for (let i = 0; i < n; i++) await key('Enter', 13, { text: '\r' }); };
+  return { ret, top, now, same, J, toc, wheel, key, R, clear, find };
+};
+const [e1, e2] = await Promise.all([half(async (p, { ret, top, now, same, J, toc, wheel, key, R, clear, find }) => {
+  // 目录
+  await toc(500); T('书的第一屏还没开始读，跳走不用提示', await ret() === ''); await wheel(1700); const A = await top(), a = await now();
+  await toc(10); T('点目录跳走后，显示回到哪一章', await ret() === a, `${await ret()} ← ${await now()}`); await p.shot(OUT + 'trail.png'); await p.click('#ret [data-do=ret]'); await sleep(320); T('点一下回到原来那一行，提示消失', same(A, await top()) && await ret() === '', J([A, await top()]));
+  // 搜索：连看几处，出发点不变
+  await find('iphone 15', 5); const far = await now(); T('连着看 5 处搜索结果，记的还是出发的地方', await ret() === a && far !== a, `${await ret()} ← ${far}`); await key('Escape', 27); await R(); T('关掉搜索按 R，回到原来那一行', same(A, await top()), J(await top()));
+  await find('iphone 15', 3); await p.click('#ret [data-do=ret]'); await sleep(320); T('不关搜索，直接点也行', same(A, await top())); await key('Escape', 27);
+  // 跳走以后读了一阵，又跳：一层层退
+  await toc(10); await wheel(4500); const B = await top(), bn = await now(); await toc(800); T('先回最近读的地方', await ret() === bn, await ret()); await R(); const B2 = await top(), r2 = await ret(); await R(); T('一层层退回去', same(B, B2) && r2 === a && same(A, await top()) && await ret() === '', J([bn, r2, await now()]));
+  // 正常读：每章读到末尾按 →
+  await toc(20); await clear(); let seen = ''; for (let i = 0; i < 4; i++) { await p.ev(`(async()=>{for(let i=0;i<60;i++){const h=[...document.querySelectorAll('#text h2')].find(x=>x.textContent===document.querySelectorAll('#toc button')[${21 + i}].textContent);if(h&&h.getBoundingClientRect().top<innerHeight*.8)return;scrollBy(0,500);await new Promise(r=>setTimeout(r,40))}})()`); await sleep(260); await key('ArrowRight', 39); seen += await ret(); } T('读到章末按 →，不出提示', seen === '' && await now() === await p.ev(`document.querySelectorAll('#toc button')[24].textContent`), await now() + ' ' + seen);
+  await wheel(700); const C = await top(), cn = await now(); await key('ArrowRight', 39); const r3 = await ret(); await R(); T('章节中间误按 →，能回来', r3 === cn && same(C, await top()), r3);
+  await key('ArrowRight', 39); await wheel(-9e3); T('自己滚回去了，提示就收起来', await ret() === '' || await now() !== cn, `${await now()} ${await ret()}`); await clear();
+}), half(async (p, { ret, top, now, same, J, toc, wheel, key, R, clear }) => {
+  // 拖滚动条、End 键
+  await toc(600); await wheel(1300); await clear(); const D = await top(), dn = await now(); for (const f of [.3, .31, .5, .72]) { await p.ev(`scrollTo(0,document.documentElement.scrollHeight*${f})`); await sleep(60); } await sleep(400); T('拖滚动条到别处，也能回来', await ret() === dn && await now() !== dn, `${await ret()} ← ${await now()}`); await R(); T('回到拖之前那一行', same(D, await top()), J([D, await top()]));
+  await key('End', 35); await sleep(500); const e = await now(), re = await ret(); await R(); T('误按 End 到了书末，能回来', re === dn && e !== dn && same(D, await top()), `${re} ← ${e}`);
+  // 同一章里跳，显示百分比；改了版面再回来；关掉再开；换一本书
+  await toc(700); await wheel(900); await clear(); const E = await top(), en = await now(), pc = await p.ev(`document.querySelector('#pct').textContent`); await p.ev(`scrollBy(0,1500)`); await sleep(400); await key('ArrowLeft', 37); await key('ArrowRight', 39); const r4 = await ret(); T('同一章里，显示百分比', /^\d+\.\d%$/.test(r4), `${r4}，${en}，出发时 ${pc}`); await clear();
+  await toc(700); await wheel(1300); await clear(); const F = await top(); await toc(3); await p.ev(`(()=>{for(const[i,v]of[['cs',30],['tw',560]]){const e=document.getElementById(i);e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}))}})()`); await sleep(300); await R(); T('中途改了字号和宽度，回来还在那一段', (await top()).t === F.t, J([F, await top()]));
+  await p.ev(`(()=>{for(const[i,v]of[['cs',20],['tw',760]]){const e=document.getElementById(i);e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}))}})()`); await sleep(300); const G = await top(), gn = await now(); await toc(3); await p.reload(); await until(p, `!!document.querySelector('#text section')`); await sleep(400); T('关掉再打开，提示还在', await ret() === gn, await ret()); await R(); T('照样回到那一行', same(G, await top()), J([G, await top()]));
+  await toc(3); await openFile(p, 'enc_gbk.txt'); await sleep(700); const other = await ret(); await openFile(p, 'big_gb18030.txt'); await sleep(900); T('每本书各记各的', other === '' && await ret() === gn, `${other}|${await ret()}`); await p.click('#ret [data-do=retX]'); await sleep(100); await p.reload(); await until(p, `!!document.querySelector('#text section')`); await sleep(300); T('点 × 就不再提示', await ret() === '');
+  // 没有章节标题的书
+  const s = await p.ev(`(async()=>{await openTxt([new File([Array.from({length:3000},(_,i)=>'第'+(i*7+3)+'句随手记下来的话，说的是旧城的雪和长街的灯。').join('\\n')],'随笔.txt')]);await new Promise(r=>setTimeout(r,300));scrollBy(0,9000);await new Promise(r=>setTimeout(r,400));const a=document.querySelector('#pct').textContent;document.querySelectorAll('#toc button')[15].click();await new Promise(r=>setTimeout(r,300));return[a,document.querySelector('#ret b').textContent]})()`); T('没有章节的书，显示百分比', s[0] === s[1], s.join(' '));
+  // 窗口窄、两边面板都开着，顶栏也放得下
+  await openFile(p, 'big_gb18030.txt'); await sleep(900); await toc(700); await wheel(1300); await toc(1200); const over = []; for (const [w, set, side] of [[1440, 0, 1], [1240, 1, 1], [1010, 1, 1], [1010, 0, 1], [820, 0, 0], [600, 0, 0], [360, 0, 0]]) { await p.size(w, 800); await sleep(120); await p.ev(`(()=>{const q=s=>document.querySelector(s);if(q('#set').hidden===${!!set})q('.bar [data-do=set]').click();if(q('#side').hidden===${!!side})q('.bar [data-do=toc]').click();dispatchEvent(new Event('mousemove'))})()`); await sleep(200); if (w === 1010 || w === 360 || w === 1240) await p.shot(OUT + `trail-${w}-${set}.png`); const o = await p.ev(`(()=>{const bar=document.querySelector('.bar').getBoundingClientRect(),v=[...document.querySelectorAll('.bar button')].map(x=>x.getBoundingClientRect()).filter(r=>r.width),hit=v.some((r,i)=>v.some((q,j)=>j>i&&r.left<q.right-1&&q.left<r.right-1));return[Math.round(Math.max(...v.map(r=>r.right))-bar.right),Math.round(bar.left-Math.min(...v.map(r=>r.left))),hit]})()`); if (o[0] > 0 || o[1] > 0 || o[2]) over.push([w, set, side, ...o]); } T('窄窗口里按钮不重叠、不出边', !over.length, J(over));
+})]);
+done({ errs: [...e1, ...e2] });

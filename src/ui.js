@@ -44,7 +44,7 @@
   const Store = (() => {
     let db = null; const M = new Map();
     const wait = r => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
-    const tx = f => new Promise((ok, no) => { const t = db.transaction(['meta', 'data'], 'readwrite'); t.oncomplete = ok; t.onerror = t.onabort = () => no(t.error); f(t.objectStore('meta'), t.objectStore('data')); });
+    const tx = f => new Promise((ok, no) => { const t = db.transaction(['meta', 'data'], 'readwrite'); t.oncomplete = ok; t.onerror = t.onabort = () => no(t.error); try { f(t.objectStore('meta'), t.objectStore('data')); } catch (e) { t.abort(); no(e); } });   // 内容没存进去，资料也不能留，否则书架上会有打不开的书
     return {
       async open() {
         try {
@@ -55,10 +55,10 @@
         } catch { db = null; }
       },
       async all() { const a = db ? await wait(db.transaction('meta').objectStore('meta').getAll()) : [], ids = new Set(a.map(x => x.id)); return [...a, ...[...M.values()].map(x => x.meta).filter(x => !ids.has(x.id))]; },
-      async get(id) { if (M.has(id)) return M.get(id); if (!db) return; const t = db.transaction(['meta', 'data']), [meta, data] = await Promise.all([wait(t.objectStore('meta').get(id)), wait(t.objectStore('data').get(id))]); return meta && { meta, data }; },
-      async put(meta, data) {                // 返回 false 表示只存进了内存
+      async get(id) { const x = M.get(id); if (x && x.data || !db) return x; const t = db.transaction(['meta', 'data']), [meta, data] = await Promise.all([wait(t.objectStore('meta').get(id)), wait(t.objectStore('data').get(id))]); return (x || meta) && { meta: x ? x.meta : meta, data }; },
+      async put(meta, data = (M.get(meta.id) || {}).data) {   // 返回 false 表示只存进了内存
         if (db) try { await tx((m, d) => { m.put(meta); if (data) d.put(data, meta.id); }); M.delete(meta.id); return true; } catch { /* 多半是空间不够 */ }
-        M.set(meta.id, { meta, data: data || M.get(meta.id)?.data }); return false;
+        M.set(meta.id, { meta, data }); return false;
       },
       async del(id) { M.delete(id); if (db) await tx((m, d) => { m.delete(id); d.delete(id); }); },
     };
@@ -112,9 +112,26 @@
   on($('#cover'), 'click', () => shown ? open(shown.id) : $('#file').click());
 
   /* ---------- 打开文件 ---------- */
-  const BIG = 2e8, EXT = /\.(txt|text|md|log)$/i;
+  const BIG = 2e8, EXT = /\.(txt|text|md|log)$/i, CMP = 5e7;   // 超过 CMP 的不比对新旧版本，太费内存
+  // 新文件是不是书架上某本书的新版本：文件名从“1-300章”变成“1-320章”，或者开头的“最新章节”变了。先比开头几十行，像的再比全书
+  async function older(name, b, top) {
+    const pos = ls.get('pos', {}), like = []; let told = false; if (b.length > CMP) return;
+    for (const m of await Store.all()) {
+      if (m.id === GM.id || m.size > CMP || (m.name !== name && Math.min(m.size, b.length) < 2e4)) continue;   // 很短的文件，内容像的太多，只认同名的
+      if (!m.top) {                          // 以前放进来的书，还没有开头的指纹
+        if (!told) { told = true; await say('正在和书架上的书比对'); }
+        const r = await Store.get(m.id); if (!r || !r.data) continue; m.top = Core.top(new Uint8Array(r.data)); await Store.put(m);
+      }
+      if (m.top.filter(x => top.includes(x)).length > Math.min(m.top.length, top.length) / 3) like.push(m);
+    }
+    for (const m of like.sort((x, y) => ((pos[y.id] || {}).t || 0) - ((pos[x.id] || {}).t || 0))) { const r = await Store.get(m.id), f = r && r.data && follow(r, b); if (f) return { ...r, ...f }; }
+  }
+  function follow({ meta, data }, b) {       // 旧书里的位置怎么换算到新文件；不是同一本书时没有返回值
+    const o = new Uint8Array(data), was = Core.decode(o, meta.enc || Core.detect(o)), auto = Core.detect(b);
+    for (const e of new Set([meta.enc || auto, auto])) { const t = Core.decode(b, e), map = Core.heir(was, t); if (map) return { map, total: t.length, enc: meta.enc === e ? e : '' }; }
+  }
   async function add(files) {
-    const list = [...files], ids = [], bad = []; let temp = false;
+    const list = [...files], ids = [], bad = [], swap = []; let temp = false;
     await boot;                              // 数据库还没连上就收下文件，会只存进内存
     if (list.some(f => f.size > 2e6 && f.size <= BIG)) await say(list.length > 1 ? `正在把 ${list.length} 本书放进书架` : `正在打开《${short(list[0].name.replace(EXT, ''))}》`);
     for (const f of list) {
@@ -122,14 +139,29 @@
       let b; try { b = new Uint8Array(await f.arrayBuffer()); } catch { bad.push(`“${f.name}”读不出来，可能是文件夹`); continue; }
       const kind = Core.notText(b);
       if (!b.length || kind) { bad.push(b.length ? `“${f.name}”是${kind}，不是纯文本` : `“${f.name}”是空文件`); continue; }
-      const id = f.name + '|' + Core.hash(b.subarray(0, 4096)), had = await Store.get(id), pos = ls.get('pos', {});
-      if (!await Store.put({ ...(had ? had.meta : {}), id, name: f.name, title: f.name.replace(EXT, ''), size: b.length }, b)) temp = true;
-      ls.set('pos', { ...pos, [id]: { ...pos[id], t: Date.now() } }); ids.push(id);
+      const id = f.name + '|' + Core.hash(b.subarray(0, 4096)), top = Core.top(b); let old = await Store.get(id);
+      if (!old) old = await older(f.name, b, top); else if (old.data && old.data.byteLength !== b.length && Math.max(old.data.byteLength, b.length) <= CMP) old = { ...old, ...follow(old, b) };   // 同名的更新了，前面的内容可能也改过
+      stash(); const was = old ? old.meta.id : id, at = ls.get('pos', {})[was], p = { ...at };   // 正读着的就是旧版本时，先记下眼前的位置
+      if (old && old.map && p.at) { p.at = old.map(p.at); p.pct = Math.min(99.9, p.at / old.total * 100); if (p.back) p.back = p.back.map(old.map); }
+      const kept = await Store.put({ ...(old && old.meta), ...(was !== id && { enc: old.enc }), id, name: f.name, title: f.name.replace(EXT, ''), size: b.length, top }, b); if (!kept) temp = true;
+      ls.set('pos', { ...ls.get('pos', {}), [id]: { ...p, t: Date.now() } }); ids.push(id); if (book && book.id === was) book = D = null;   // 眼前的已经是旧内容，别再拿它的位置来记
+      if (was !== id && kept) {              // 书架上只留新的
+        if (ids.includes(was)) ids.splice(ids.indexOf(was), 1);
+        await Store.del(was); const pos = ls.get('pos', {}); delete pos[was]; ls.set('pos', pos); swap.push({ old, at, id });
+      }
     }
     if (ids.length === 1) await open(ids[0]); else if (ids.length || ($('#home').hidden && $('#reader').hidden)) await home();
     $('#busy').hidden = true;
+    const many = ids.length > 1;
     if (bad.length) toast(bad.join('；')); else if (temp) toast('这本书没能存下来，现在可以读，关掉后不会留在书架上');
-    else if (ids.length > 1) toast(`${ids.length} 本书放进了书架`);
+    else if (swap.length) toast(many ? `${ids.length} 本书放进了书架，其中 ${swap.length} 本是旧书的新版本，进度接着算` : `认出这就是书架上的《${short(swap[0].old.meta.title)}》，进度接着算`, many ? '分开放' : '不是同一本', async () => {
+      for (const { old, at, id } of swap) {
+        await Store.put(old.meta, old.data); ls.set('pos', { ...ls.get('pos', {}), [old.meta.id]: at, [id]: { t: Date.now() } });
+        if (book && book.id === id) { trail = []; spot = -1; goTo(0); drawTrail(); stash(); }
+      }
+      if (!book) await home(); toast('已经分开，原来那本还在书架上');
+    });
+    else if (many) toast(`${ids.length} 本书放进了书架`);
   }
   on($('#file'), 'change', e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) add(f); });
   let drags = 0; const isFile = e => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
@@ -147,7 +179,7 @@
     book = rec.meta; bytes = new Uint8Array(data);
     const at = ls.get('pos', {})[id] || {};
     $('#home').hidden = true; $('#reader').hidden = false; $('#bk').textContent = short(book.title);
-    clearFind();
+    clearFind(); trail = at.back || [];
     try { decode(); parse(at.at || 0); } catch { book = D = null; $('#busy').hidden = true; await home(); toast(`《${short(rec.meta.title)}》打不开，可能是文件太大`); return false; }
     ls.set('last', id);                      // 打开成功了才记，免得每次启动都卡在同一本上
     side(S.side && innerWidth >= 1000, 'T', true); $('#busy').hidden = true; wake();
@@ -159,7 +191,7 @@
     D = Core.parse(text, { mode: book.mode, rule: book.rule });
     if (D.how === 'auto' && book.rule) D = { ...D, miss: true };
     art.classList.toggle('raw', D.mode === 'raw'); art.lang = /^(utf|gb|big5)/.test(enc) ? 'zh-CN' : enc === 'shift_jis' ? 'ja' : 'ko';
-    cut(); drawToc(); drawEnc(); ck = -1; pin = null; colW = $('#gauge').clientWidth; reset(); goAt(at);
+    cut(); drawToc(); drawEnc(); ck = -1; pin = null; spot = -1; still = at; colW = $('#gauge').clientWidth; reset(); goAt(at);
   }
   const setBook = async o => { Object.assign(book, o); await Store.put({ ...book }); };
 
@@ -208,13 +240,13 @@
     paintHits();
   }
   const reset = () => { live.forEach(s => s.remove()); live.clear(); a = b = 0; estimate(); };
-  function ensure(calm) {
+  function ensure(calm) {                    // 返回 true 表示一下子到了很远的地方
     const vh = innerHeight, y = scrollY - art.offsetTop, t = K * PS[a], m = PS[b] - PS[a], n = B.length;
     if ((y + vh < t && a > 0) || (y > t + m && b < n)) {   // 拖动滚动条，落到了还没渲染的地方
       const px = y < t ? y / K : PS[n] - (t + m + K * (PS[n] - PS[b]) - y) / K; const end = scrollY + vh >= root.scrollHeight - 2;
       const i = clamp(find(PS, Math.max(0, px)), 0, n - 1); win(...around(i, clamp(px - PS[i], 0, H[i])));
       if (end) scrollTo(0, root.scrollHeight); else if (K < 1) scrollTo(0, art.offsetTop + K * PS[a] + px - PS[a]);
-      return;
+      return true;
     }
     const need = (calm ? 2 : .75) * vh;
     if ((y - t < need && a > 0) || (t + m - y - vh < need && b < n)) { let i = a; while (i < b - 1 && t + PS[i + 1] - PS[a] <= y) i++; const [x, z] = around(i, Math.max(0, y - t - PS[i] + PS[a])); if (x !== a || z !== b) win(x, z, true); }
@@ -240,19 +272,38 @@
   }
   function where() {
     now = topPara(); const k = find(D.toc, now.p, x => x.p);
-    if (k !== ck) { ck = k; $('#now').textContent = D.toc[k].t; document.title = `${D.toc[k].t} · ${short(book.title)}`; markToc(); }
+    if (k !== ck) { ck = k; $('#now').textContent = D.toc[k].t; document.title = `${D.toc[k].t} · ${short(book.title)}`; markToc(); drawTrail(); }
     $('#pct').textContent = pct().toFixed(1) + '%';
   }
   function pct() { const z = b === B.length && live.get(b - 1); return z && z.getBoundingClientRect().bottom <= innerHeight ? 100 : Math.min(99.9, atNow() / D.total * 100); }
-  function stash() { if (!book || !D) return; ls.set('pos', { ...ls.get('pos', {}), [book.id]: { at: atNow(), pct: pct(), ch: D.toc[ck] ? D.toc[ck].t : '', t: Date.now() } }); }
+  function stash() { if (!book || !D) return; still = atNow(); ls.set('pos', { ...ls.get('pos', {}), [book.id]: { at: still, pct: pct(), ch: D.toc[ck] ? D.toc[ck].t : '', t: Date.now(), ...(trail.length && { back: trail }) } }); }
+
+  /* ---------- 跳走以后能回来 ---------- */
+  // trail 是跳走时正读到的位置，可以一层层退回去。spot 是上次跳到的地方：还在它附近又跳，算同一趟，出发点 base 不变，所以一处处看搜索结果也回得来
+  let trail = [], spot = -1, base = 0, still = 0;   // still：最近一次停下来时的位置
+  const yAt = at => { const i = find(B, find(D.off, at), x => x[0]), s = D.off[B[i][0]], e = B[i][1] < D.off.length ? D.off[B[i][1]] : D.total; return PS[i] + H[i] * clamp((at - s) / Math.max(1, e - s), 0, 1); };
+  const far = (x, y, n) => Math.abs(yAt(x) - yAt(y)) > n * innerHeight;   // 隔了 n 屏以上
+  function leapt(from, n = 1) {              // 刚从 from 跳到了眼前这里
+    const begun = x => yAt(x) > innerHeight; // 还在书的第一屏，不算开始读
+    if (spot < 0 || far(from, spot, n) || !begun(base)) base = from; spot = atNow();
+    if (begun(base) && far(base, spot, 1.5) && !(trail.length && !far(base, trail.at(-1), 1))) trail = [...trail, base].slice(-20);   // 没跳多远，不用记
+    drawTrail(); wake();
+  }
+  function drawTrail() {
+    $('#ret').hidden = !trail.length; if (!trail.length) return;
+    const at = trail.at(-1), k = find(D.toc, find(D.off, at), x => x.p), c = Math.min(99.9, at / D.total * 100).toFixed(1) + '%', t = D.toc[k].t;
+    $('#ret b').textContent = D.how === 'auto' || k === ck ? c : t; $('#ret button').title = `回到跳走前读到的那一行（R）：${t}，${c}`;
+  }
+  function goBack() { if (!trail.length) return; pin = null; goAt(trail.at(-1)); trail = trail.slice(0, -1); spot = -1; drawTrail(); stash(); }
+  const track = calm => { const x = ensure(calm); where(); if (x) leapt(still); };   // 拖滚动条、按 End 键也会一下子跳很远
   let raf = 0, calmT = 0;
   on(window, 'scroll', () => { raf = raf || requestAnimationFrame(() => {
     raf = 0; if (!D) return; if (pin && Math.abs(scrollY - pinY) > 2) pin = null;
-    ensure(false); where(); clearTimeout(calmT); calmT = setTimeout(() => { if (D) { ensure(true); where(); stash(); } }, 180);
+    track(false); clearTimeout(calmT); calmT = setTimeout(() => { if (!D) return; track(true); const n = trail.length; while (trail.length && !far(trail.at(-1), atNow(), 1)) trail = trail.slice(0, -1); if (trail.length < n) drawTrail(); stash(); }, 180);   // 自己滚回去了，就不用再提示
   }); }, { passive: true });
   new ResizeObserver(() => { if (D && Math.abs($('#gauge').clientWidth - colW) >= 1) relayout(); }).observe($('#gauge'));
   if (document.fonts) on(document.fonts, 'loadingdone', relayout);   // Mac 应用里，自己装的字体是现交过来的，读完再按它重排
-  const leave = () => { if (D) { land(); ensure(false); where(); } stash(); };   // 刚滚完就关掉时，滚动事件还没轮到处理，先补量一次再存
+  const leave = () => { if (D) { land(); track(false); } stash(); };   // 刚滚完就关掉时，滚动事件还没轮到处理，先补量一次再存
   on(window, 'pagehide', leave); on(document, 'visibilitychange', () => { if (document.hidden) leave(); });
   history.scrollRestoration = 'manual';
 
@@ -294,10 +345,10 @@
     if (!force && (tocL.matches(':hover') || tocL.contains(document.activeElement))) return;   // 正在翻目录时不抢滚动
     const y = li.offsetTop - tocL.offsetTop; if (force || y < tocL.scrollTop + 40 || y > tocL.scrollTop + tocL.clientHeight - 80) tocL.scrollTop = y - tocL.clientHeight * .38;
   }
-  function jump(k) { pin = null; goTo(D.toc[k].p); stash(); }
+  function jump(k, n) { const from = atNow(); pin = null; goTo(D.toc[k].p); leapt(from, n); stash(); }
   function hop(d) {
     const T = D.toc, p = T[ck].p; let k = ck; do k += d; while (T[k] && T[k].p === p);
-    T[k] ? jump(k) : toast(d > 0 ? '已经是最后一章了' : '已经是第一章了');
+    T[k] ? jump(k, .5) : toast(d > 0 ? '已经是最后一章了' : '已经是第一章了');
   }
   const back = () => art.focus({ preventScroll: true });   // 焦点还给正文，空格和方向键才会翻页
   on(tocL, 'click', e => { const x = e.target.closest('[data-k]'); if (!x) return; jump(+x.dataset.k); if (innerWidth < 1000) side(false); back(); });
@@ -356,8 +407,8 @@
     CSS.highlights.set('hit', all); CSS.highlights.set('now', one);
   }
   function toHit(k) {
-    if (!Q.hits.length) return; Q.i = (k + Q.hits.length) % Q.hits.length; const h = Q.hits[Q.i], y = innerHeight * .36; pin = null;
-    goTo(h[0], h[1] / D.paras[h[0]].length, y); const r = rangeOf(h); if (r) scrollBy(0, Math.round(r.getBoundingClientRect().top - y)); where(); paintHits(); stash();
+    if (!Q.hits.length) return; Q.i = (k + Q.hits.length) % Q.hits.length; const h = Q.hits[Q.i], y = innerHeight * .36, from = atNow(); pin = null;
+    goTo(h[0], h[1] / D.paras[h[0]].length, y); const r = rangeOf(h); if (r) scrollBy(0, Math.round(r.getBoundingClientRect().top - y)); where(); leapt(from); paintHits(); stash();
     if (!$(`#hits [data-h="${Q.i}"]`)) drawHits(Q.i); $('#hits [aria-current]')?.removeAttribute('aria-current');
     $(`#hits [data-h="${Q.i}"]`)?.setAttribute('aria-current', 'true'); seeHit(Q.i); $('#qN').textContent = `第 ${Q.i + 1} 处，共 ${Q.n} 处`;
   }
@@ -433,7 +484,7 @@
 
   const ENC = [['utf-8', 'UTF-8'], ['gb18030', 'GBK / GB18030'], ['big5', 'Big5（繁体）'], ['utf-16le', 'UTF-16 LE'], ['utf-16be', 'UTF-16 BE'], ['shift_jis', 'Shift_JIS（日文）'], ['euc-kr', 'EUC-KR（韩文）']];
   function drawEnc() { const n = (ENC.find(x => x[0] === enc) || [])[1]; $('#enc').innerHTML = `<option value="">自动识别${book.enc ? '' : `：${n}`}</option>` + ENC.map(([v, t]) => `<option value="${v}">${t}</option>`).join(''); $('#enc').value = book.enc || ''; $('#mode').value = D.mode; }
-  on($('#enc'), 'change', async e => { const r = atNow() / D.total; await setBook({ enc: e.target.value }); decode(); parse(Math.round(r * text.length)); });
+  on($('#enc'), 'change', async e => { const r = atNow() / D.total; await setBook({ enc: e.target.value }); decode(); trail = trail.map(x => Math.round(x / D.total * text.length)); parse(Math.round(r * text.length)); });
   on($('#mode'), 'change', async e => { const at = atNow(); await setBook({ mode: e.target.value }); parse(at); });
 
   function panel(show) {
@@ -443,7 +494,7 @@
 
   /* ---------- 动作和快捷键 ---------- */
   const DO = {
-    home, pick: () => $('#file').click(), prev: () => hop(-1), next: () => hop(1), less: () => zoom(-1), more: () => zoom(1), set: () => panel(), find: () => sideTab() === 'F' ? endFind() : openFind(),
+    home, pick: () => $('#file').click(), prev: () => hop(-1), next: () => hop(1), ret: goBack, retX: () => { trail = []; drawTrail(); stash(); }, less: () => zoom(-1), more: () => zoom(1), set: () => panel(), find: () => sideTab() === 'F' ? endFind() : openFind(),
     toc: () => sideTab() === 'F' ? side(true, 'T') : side($('#side').hidden, 'T'), tabT: () => side(true, 'T', true), tabF: () => { side(true, 'F', true); $('#q').focus(); },
     rule: b => { const f = $('#ruleF'); f.hidden = !f.hidden; b.setAttribute('aria-expanded', !f.hidden); if (!f.hidden) $('#ruleI').focus(); }, ruleX: async () => { await setBook({ rule: '' }); parse(atNow()); },
     inkX: () => { S.ink = ''; paint(); save(); }, reset: () => { Object.assign(S, DEF, { side: S.side }); paint(); type(); relayout(); drawSet(); drawFont('cf'); drawFont('ef'); fontList('cf', false); fontList('ef', false); save(); toast('已恢复默认设置'); },
@@ -461,7 +512,7 @@
       if (e.target.closest('button,aside')) return;                               // 焦点在按钮上，空格是按下它；在侧栏里，翻的是侧栏
       e.preventDefault(); if (!(e.repeat && rest)) page(k === 'pageup' || (k === ' ' && e.shiftKey) ? -1 : 1); return;
     }
-    const f = { arrowleft: DO.prev, arrowright: DO.next, t: DO.toc, s: DO.set, '+': DO.more, '=': DO.more, '-': DO.less, '_': DO.less }[k]; if (f) { e.preventDefault(); f(); }
+    const f = { arrowleft: DO.prev, arrowright: DO.next, t: DO.toc, s: DO.set, r: goBack, '+': DO.more, '=': DO.more, '-': DO.less, '_': DO.less }[k]; if (f) { e.preventDefault(); f(); }
   });
   let idleT = 0;                             // 鼠标不动时工具栏淡出
   const wake = () => { body.classList.remove('idle'); clearTimeout(idleT); if (book && matchMedia('(hover:hover)').matches) idleT = setTimeout(() => { if (book && $('#set').hidden) body.classList.add('idle'); }, 2600); };

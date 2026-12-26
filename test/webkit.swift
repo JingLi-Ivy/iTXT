@@ -2,7 +2,7 @@ import WebKit
 // 用系统 WebKit（Safari 同内核）打开页面，跑一段 JS，存一张图。数据只放内存，不留文件。
 class D: NSObject, WKNavigationDelegate { var go: (() -> Void)?; func webView(_ w: WKWebView, didFinish n: WKNavigation!) { go?() } }
 let a = CommandLine.arguments, url = URL(fileURLWithPath: a[1]), js = try! String(contentsOfFile: a[2], encoding: .utf8)
-NSApplication.shared.setActivationPolicy(.accessory)
+NSApplication.shared.setActivationPolicy(.prohibited)   // 不能跑到前台，免得抢走正在用的键盘
 let c = WKWebViewConfiguration(); c.websiteDataStore = .nonPersistent()
 let w = WKWebView(frame: NSRect(x: 0, y: 0, width: 1280, height: 820), configuration: c), d = D(); w.navigationDelegate = d
 w.setValue(false, forKey: "windowOcclusionDetectionEnabled")   // 窗口在屏幕外也照常出动画帧
